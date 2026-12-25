@@ -20,15 +20,15 @@ track level = sample over 4
 
 ## Install the CLI
 
-Install Node.js 20 or newer and Git. Run this command from a terminal.
+Install Node.js 20 or newer. Run this command from a terminal. It uses the source archive and does not require Git.
 
 ~~~sh
-npm install -g github:raitulh/rai#main --ignore-scripts
+npm install -g https://github.com/raitulh/rai/archive/refs/heads/main.tar.gz --ignore-scripts
 ~~~
 
-Then try `rai demo`, `rai demo --bn` or `rai new first.rai` followed by `rai first.rai`. The CLI uses a local Node runtime and has no external runtime dependencies. For a reproducible build, install the reviewed release tarball or pin a commit.
+Then try `rai demo`, `rai demo --bn` or `rai new first.rai` followed by `rai first.rai`. The CLI uses a local Node runtime and has no external runtime dependencies. For a reproducible install, replace `refs/heads/main` in the URL with the full commit ID you reviewed.
 
-To run directly from a source checkout, skip the install step.
+If you prefer a ZIP, download and extract the source, open a terminal inside the extracted folder and skip the install step.
 
 ~~~sh
 node rai.js demo

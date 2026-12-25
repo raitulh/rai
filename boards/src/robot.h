@@ -1,0 +1,159 @@
+/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */
+#include <stdint.h>
+#include <float.h>
+#ifndef RAI_TRACE
+#define RAI_TRACE(line, value) ((void)(value))
+#endif
+#define RAI_PERIOD_US 10000UL
+typedef struct {
+    uint16_t p0_distance; /* mm */
+    uint8_t p1_valid;
+} RaiInputs;
+typedef struct {
+    uint8_t p0_pwm;
+} RaiOutputs;
+typedef struct {
+    uint8_t unused;
+} RaiState;
+#define RAI_DEFAULT_INPUTS { 420, 1 }
+#define RAI_DEFAULT_STATE { 0 }
+int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
+    union { int32_t i; float f; } r[20];
+    int64_t w=0; uint32_t fuel=1000000UL;
+    (void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;
+    /* read at line 1 */
+    if (fuel < 1U) return 1;
+    fuel -= 1U;
+    r[0].i = in->p0_distance;
+    /* read at line 2 */
+    if (fuel < 1U) return 2;
+    fuel -= 1U;
+    r[1].i = in->p1_valid;
+    /* lit at line 4 */
+    if (fuel < 1U) return 4;
+    fuel -= 1U;
+    r[2].i = 0;
+    /* store at line 4 */
+    if (fuel < 1U) return 4;
+    fuel -= 1U;
+    if (r[2].i < (0) || r[2].i > 255) return 4;
+    r[3].i = r[2].i;
+    /* lit at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    r[4].i = 1;
+    /* == at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    r[5].i = r[1].i == r[4].i;
+    /* bool at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    r[6].i = !!r[5].i;
+    /* jz at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    if (!r[6].i) goto L11;
+    /* lit at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    r[7].i = 150;
+    /* > at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    r[8].i = r[0].i > r[7].i;
+    /* bool at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    r[6].i = !!r[8].i;
+L11:
+    /* jz at line 5 */
+    if (fuel < 1U) return 5;
+    fuel -= 1U;
+    if (!r[6].i) goto L19;
+    /* lit at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    r[9].i = 150;
+    /* - at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    w = (int64_t)r[0].i - r[9].i;
+    if (w < INT32_MIN || w > INT32_MAX) return 6;
+    r[10].i = (int32_t)w;
+    /* raw at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    r[11].i = r[10].i;
+    /* lit at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    r[12].i = 2;
+    /* / at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    if (r[12].i == 0) return 6;
+    w = (int64_t)r[11].i / r[12].i;
+    if (w < INT32_MIN || w > INT32_MAX) return 6;
+    r[13].i = (int32_t)w;
+    /* sat8 at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    r[14].i = r[13].i < 0 ? 0 : (r[13].i > 255 ? 255 : r[13].i);
+    /* store at line 6 */
+    if (fuel < 1U) return 6;
+    fuel -= 1U;
+    if (r[14].i < (0) || r[14].i > 255) return 6;
+    r[3].i = r[14].i;
+L19:
+    /* lit at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    r[15].i = 1;
+    /* == at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    r[16].i = r[1].i == r[15].i;
+    /* bool at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    r[17].i = !!r[16].i;
+    /* jnz at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    if (r[17].i) goto L26;
+    /* lit at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    r[18].i = 0;
+    /* == at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    r[19].i = r[3].i == r[18].i;
+    /* bool at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    r[17].i = !!r[19].i;
+L26:
+    /* check at line 8 */
+    if (fuel < 1U) return 8;
+    fuel -= 1U;
+    if (!r[17].i) return 8;
+    out->p0_pwm = (uint8_t)r[3].i;
+    return 0;
+}
+int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }
+
+typedef struct { uint32_t last; uint8_t started; } RaiClock;
+/* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
+int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    uint32_t elapsed = now - clock->last;
+    *missed = 0;
+    if (clock->started && elapsed < RAI_PERIOD_US) return -1;
+    int32_t err = rai_tick(in, out, state);
+    if (err) return err;
+    if (clock->started) *missed = elapsed / RAI_PERIOD_US - 1;
+    clock->last = clock->started ? now - elapsed % RAI_PERIOD_US : now;
+    clock->started = 1;
+    return 0;
+}

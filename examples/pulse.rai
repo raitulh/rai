@@ -1,0 +1,8 @@
+input count: u8 = 4
+check count <= 8
+fn bit(n) => shl(1, n)
+output mask: u8 = 0
+repeat count as i {
+    mask = bor(mask, bit(i))
+    trace mask
+}

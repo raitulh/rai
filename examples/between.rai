@@ -1,0 +1,2 @@
+input temp = 23
+output in_range = temp >= 18 and temp <= 28

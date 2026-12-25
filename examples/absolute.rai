@@ -1,0 +1,5 @@
+input error = -25
+output magnitude = error
+if error < 0 {
+    magnitude = -error
+}

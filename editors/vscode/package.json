@@ -1,0 +1,46 @@
+{
+  "name": "rai-language",
+  "displayName": "Rai Language",
+  "version": "0.3.0",
+  "publisher": "raitulh",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "activationEvents": [
+    "onLanguage:rai"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "rai",
+        "aliases": [
+          "Rai",
+          "rai"
+        ],
+        "extensions": [
+          ".rai"
+        ],
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rai",
+        "scopeName": "source.rai",
+        "path": "./syntax.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "rai",
+        "path": "./snippets.json"
+      }
+    ]
+  }
+}

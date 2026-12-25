@@ -1,0 +1,7 @@
+input distance_cm: u16 = 42
+input gain: u8 = 5
+output pwm: u8 = 0
+if distance_cm > 15 {
+    set pwm = sat8((distance_cm - 15) * gain)
+}
+check distance_cm > 15 or pwm == 0

@@ -1,0 +1,3 @@
+input angle = 90deg
+check angle >= 0deg and angle <= 180deg
+output width = 1000us + 1000us * raw(angle) / 180

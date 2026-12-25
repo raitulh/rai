@@ -1,0 +1,6 @@
+input n = 6
+check n >= 0 and n <= 12
+output product = 1
+repeat n as i {
+    product = product * (i + 1)
+}

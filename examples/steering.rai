@@ -1,0 +1,3 @@
+input left = 21
+input right = 45
+output correction = sat_i8((right - left) * 2)

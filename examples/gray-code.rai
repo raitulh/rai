@@ -1,0 +1,2 @@
+input position: u8 = 37
+output gray = bxor(position, shr(position, 1))

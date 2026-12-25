@@ -1,0 +1,5 @@
+input count = 10
+output total = 0
+repeat count as i {
+    total = total + i + 1
+}

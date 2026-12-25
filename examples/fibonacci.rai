@@ -1,0 +1,8 @@
+a = 0
+b = 1
+repeat 10 {
+    next = a + b
+    a = b
+    b = next
+}
+print a

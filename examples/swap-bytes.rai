@@ -1,0 +1,2 @@
+input word: u16 = 4660
+output swapped = bor(shl(word, 8), shr(word, 8))

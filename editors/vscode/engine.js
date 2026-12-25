@@ -1,0 +1,1330 @@
+const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.3.0-beta.1"};
+mods["./parser"] = (module,require)=>{
+'use strict';
+class RaiError extends Error {
+  constructor(at, msg) {
+    super(msg);
+    this.name = 'RaiError';
+    this.line = at.line;
+    this.column = at.column;
+  }
+  report(s) {
+    return (
+      'Line ' +
+      this.line +
+      ', column ' +
+      this.column +
+      ' · ' +
+      this.message +
+      '\n' +
+      s.split(/\r\n?|\n/)[this.line - 1] +
+      '\n' +
+      ' '.repeat(this.column - 1) +
+      '^'
+    );
+  }
+}
+function fail(at, m) {
+  throw new RaiError(at, m);
+}
+const aliases = new Map(
+  Object.entries({
+    print: 'show',
+    ইনপুট: 'input',
+    আউটপুট: 'output',
+    স্মৃতি: 'state',
+    মসৃণ: 'track',
+    ধাপে: 'over',
+    ধরি: 'let',
+    বদলাও: 'set',
+    দেখাও: 'show',
+    ধাপ: 'trace',
+    প্রতি: 'every',
+    যদি: 'if',
+    নাহলে: 'else',
+    বার: 'repeat',
+    হিসেবে: 'as',
+    ফাংশন: 'fn',
+    যাচাই: 'check',
+    সত্য: 'true',
+    মিথ্যা: 'false',
+    এবং: 'and',
+    অথবা: 'or',
+    না: 'not',
+  }).map(([a, b]) => [a.normalize('NFC'), b]),
+);
+const keys = new Set(aliases.values());
+const units = new Map(
+  Object.entries({
+    mm: ['mm', 1],
+    cm: ['mm', 10],
+    m: ['mm', 1000],
+    us: ['us', 1],
+    ms: ['us', 1000],
+    s: ['us', 1000000],
+    mV: ['mV', 1],
+    V: ['mV', 1000],
+    deg: ['deg', 1],
+    pct: ['pct', 1],
+  }),
+);
+function lex(src) {
+  if (typeof src !== 'string') throw new TypeError('Source must be a string');
+  if (src.length > 192000) fail({ line: 1, column: 1 }, 'Source exceeds 192,000 characters.');
+  const pattern =
+    /#[^\r\n]*|\r\n?|\n|[^\S\r\n]+|[0-9০-৯]+(?:\.[0-9০-৯]+)?(?:[a-zA-Z]+)?|[\p{L}_][\p{L}\p{M}\p{N}_]*|=>|==|!=|>=|<=|[-+*/%(),{}[\]:=<>;]|./guy;
+  let line = 1,
+    base = 0;
+  const out = [];
+  for (const m of src.matchAll(pattern)) {
+    let raw = m[0],
+      k = raw,
+      t = 'op',
+      at = { line, column: m.index - base + 1, start: m.index, end: m.index + raw.length };
+    if (/[\u202a-\u202e\u2066-\u2069]/.test(raw)) fail(at, 'Remove bidirectional controls.');
+    if (/^[\r\n]/.test(raw)) {
+      k = '\n';
+      t = 'line';
+      base = at.end;
+      line++;
+    } else if (/^\s/.test(raw)) continue;
+    else if (raw[0] === '#') t = 'comment';
+    else if (/^[0-9০-৯]/.test(raw)) {
+      const s = raw.replace(/[০-৯]/g, (d) => d.charCodeAt(0) - 0x9e6),
+        u = s.match(/[a-zA-Z]+$/)?.[0] || '';
+      if (u && !units.has(u))
+        fail(at, 'Unknown unit ' + u + '. Try cm, mm, ms, us, V, mV, pct or deg.');
+      const [dim, scale] = units.get(u) || ['', 1];
+      let n = Number(s.slice(0, s.length - u.length)) * scale;
+      if (dim && !Number.isInteger(n)) {
+        if (Math.abs(n - Math.round(n)) > 1e-8) fail(at, 'Use a whole number of ' + dim + '.');
+        n = Math.round(n);
+      }
+      if (!Number.isFinite(n)) fail(at, 'Number is too large.');
+      Object.assign(at, { num: n, dim, real: s.includes('.') && !dim });
+      t = k = 'numlit';
+    } else if (/^[\p{L}_]/u.test(raw)) {
+      k = raw.normalize('NFC');
+      k = aliases.get(k) || k;
+      t = keys.has(k) ? 'key' : 'name';
+    } else if (!'-+*/%(),{}[]:=<>;!'.includes(raw[0]) || raw === '!')
+      fail(at, 'Unexpected character ' + JSON.stringify(raw) + '.');
+    out.push({ ...at, t, k, raw });
+  }
+  out.push({
+    line,
+    column: src.length - base + 1,
+    t: 'end',
+    k: null,
+    raw: '',
+    start: src.length,
+    end: src.length,
+  });
+  return out;
+}
+const precedence = new Map(
+  [['or'], ['and'], ['==', '!='], ['>', '<', '>=', '<='], ['+', '-'], ['*', '/', '%']].flatMap(
+    (a, i) => a.map((x) => [x, i + 1]),
+  ),
+);
+function parse(src) {
+  const ts = lex(src).filter((t) => t.t !== 'comment');
+  let pos = 0,
+    depth = 0;
+  const here = () => ts[pos],
+    key = () => here().k,
+    take = () => ts[pos++],
+    eat = (k) => key() === k && take();
+  function expect(k) {
+    return eat(k) || fail(here(), 'Expected “' + k + '”.');
+  }
+  function name() {
+    return here().t === 'name' ? take().k : fail(here(), 'Expected a name.');
+  }
+  function enter() {
+    if (++depth > 90) fail(here(), 'Too much nesting.');
+  }
+  function lines() {
+    while (eat('\n')) {}
+  }
+  function list(end, read) {
+    const arr = [];
+    lines();
+    if (eat(end)) return arr;
+    do {
+      lines();
+      arr.push(read());
+      lines();
+    } while (eat(','));
+    expect(end);
+    return arr;
+  }
+  function atom() {
+    const at = here(),
+      op = key();
+    if (at.t === 'numlit' || op === 'true' || op === 'false') {
+      take();
+      return {
+        kind: 'num',
+        at,
+        value: at.num ?? Number(op === 'true'),
+        real: at.real,
+        dim: at.dim || '',
+      };
+    }
+    if (eat('-') || eat('not')) return { kind: 'unary', at, op, x: expr(7) };
+    if (eat('(')) {
+      const a = expr();
+      expect(')');
+      return a;
+    }
+    if (eat('[')) return { kind: 'array', at, args: list(']', expr) };
+    const id = name();
+    if (eat('(')) return { kind: 'call', id, at, args: list(')', expr) };
+    return { kind: 'ref', id, at };
+  }
+  function expr(min = 1) {
+    enter();
+    let a = atom();
+    while (precedence.get(key()) >= min) {
+      const at = take();
+      a = { kind: 'binary', op: at.k, at, a, b: expr(precedence.get(at.k) + 1) };
+    }
+    depth--;
+    return a;
+  }
+  function block() {
+    lines();
+    expect('{');
+    enter();
+    const body = sequence();
+    expect('}');
+    depth--;
+    return body;
+  }
+  function stmt() {
+    const at = here(),
+      kind = key();
+    if (eat('track')) {
+      const id = name();
+      expect('=');
+      const x = expr();
+      expect('over');
+      const n = here();
+      if (n.t !== 'numlit' || n.real || n.dim || n.num < 1 || n.num > 1024)
+        fail(n, 'Use a smoothing window from 1 to 1024.');
+      take();
+      return { kind, id, at, x, n: n.num };
+    }
+    if (eat('every')) {
+      const t = here();
+      if (t.dim !== 'us' || t.num < 1 || t.num > 2147483647)
+        fail(t, 'Choose a positive interval such as 10ms.');
+      take();
+      return { kind, at, us: t.num, body: block() };
+    }
+    if (at.t === 'name' && ts[pos + 1].k === '=') {
+      const id = name();
+      take();
+      return { kind: 'assign', at, id, x: expr() };
+    }
+    if (eat('input') || eat('output') || eat('state') || eat('let') || eat('set')) {
+      const id = name(),
+        type = kind !== 'set' && eat(':') ? name() : null;
+      expect('=');
+      return { kind, at, id, type, x: expr() };
+    }
+    if (eat('trace') || eat('show') || eat('check')) {
+      const start = here().start,
+        x = expr();
+      return { kind, at, x, label: kind === 'show' ? '' : src.slice(start, ts[pos - 1].end) };
+    }
+    if (eat('if')) {
+      const x = expr(),
+        yes = block(),
+        saved = pos;
+      lines();
+      let no = [];
+      if (eat('else')) no = block();
+      else pos = saved;
+      return { kind, at, x, yes, no };
+    }
+    if (eat('repeat')) {
+      const x = expr(),
+        id = eat('as') ? name() : null;
+      return { kind, at, x, id, body: block() };
+    }
+    if (eat('fn')) {
+      const id = name();
+      expect('(');
+      const params = list(')', name);
+      if (new Set(params).size !== params.length) fail(at, 'Use distinct parameters.');
+      expect('=>');
+      return { kind, at, id, params, x: expr() };
+    }
+    fail(at, 'Try print 6 * 7 or input sample = 80.');
+  }
+  function sequence() {
+    const list = [];
+    while (key() !== null && key() !== '}') {
+      if (eat('\n') || eat(';')) continue;
+      list.push(stmt());
+      if (!['\n', ';', null, '}'].includes(key())) fail(here(), 'Start another line here.');
+    }
+    return list;
+  }
+  const body = sequence();
+  if (key() !== null) fail(here(), 'Extra closing brace.');
+  return body;
+}
+// A conservative formatter preserves line boundaries, punctuation, comments and spelling.
+function format(s) {
+  parse(s);
+  let indent = 0,
+    buf = [],
+    line = [];
+  function flush() {
+    if (!line.length) return;
+    const pad = Math.max(0, indent - (line[0].k === '}' || line[0].k === ']' ? 1 : 0));
+    let str = '',
+      prev = '',
+      unary = false;
+    for (const [index, t] of line.entries()) {
+      const k = t.k;
+      const minus =
+        k === '-' &&
+        (precedence.has(prev) ||
+          ['', '=', '(', '[', ',', '=>', 'show', 'trace', 'check', 'not', 'if'].includes(prev));
+      const space =
+        str &&
+        ![')', ']', ',', ':', ';'].includes(k) &&
+        !['(', '['].includes(prev) &&
+        !unary &&
+        !(k === '(' && line[index - 1]?.t === 'name');
+      str += (space ? ' ' : '') + t.raw.trimEnd();
+      if (['{', '['].includes(k)) indent++;
+      if (['}', ']'].includes(k)) indent--;
+      prev = k;
+      unary = minus;
+    }
+    buf.push('    '.repeat(pad) + str);
+    line = [];
+  }
+  for (const t of lex(s)) {
+    if (t.t === 'end' || t.t === 'line') flush();
+    else line.push(t);
+  }
+  const out = buf.join('\n') + '\n';
+  const sig = (x) =>
+    lex(x)
+      .filter((t) => !['line', 'comment'].includes(t.t))
+      .map((t) => t.raw);
+  if (JSON.stringify(sig(s)) !== JSON.stringify(sig(out)))
+    throw Error('Formatting changed tokens.');
+  parse(out);
+  return out;
+}
+module.exports = { lex, parse, format, RaiError, fail, units };
+
+};
+mods["./math"] = (module,require)=>{
+'use strict';
+const { fail } = require('./parser');
+const ranges = new Map(
+  Object.entries({
+    u8: [0, 255],
+    i8: [-128, 127],
+    u16: [0, 65535],
+    i16: [-32768, 32767],
+    i32: [-2147483648, 2147483647],
+    q16: [-2147483648, 2147483647],
+    f32: [-3.4028234663852886e38, 3.4028234663852886e38],
+  }),
+);
+const promoted = (t) => (['f32', 'q16'].includes(t) ? t : 'i32');
+function fit(v, t, at) {
+  const [lo, hi] = ranges.get(t);
+  if (!Number.isFinite(v) || v < lo || v > hi || (t !== 'f32' && !Number.isInteger(v)))
+    fail(at, 'Value ' + v + ' does not fit ' + t + '.');
+  return v || 0;
+}
+function encode(v, t, at) {
+  if (!Number.isFinite(v)) fail(at, 'Expected a finite numeric value.');
+  return fit(t === 'q16' ? Math.trunc(v * 65536) : t === 'f32' ? Math.fround(v) : v, t, at);
+}
+const decode = (v, t) => (t === 'q16' ? v / 65536 : v);
+function math(op, a, b, c, t, src, at) {
+  let v;
+  switch (op) {
+    case '+':
+      v = a + b;
+      break;
+    case '-':
+      v = a - b;
+      break;
+    case '*':
+      v = t === 'q16' ? Number((BigInt(a) * BigInt(b)) / 65536n) : a * b;
+      break;
+    case '/':
+    case '%':
+      if (!b) fail(at, 'Cannot divide by zero.');
+      v =
+        op === '%'
+          ? a % b
+          : t === 'q16'
+            ? Number((BigInt(a) * 65536n) / BigInt(b))
+            : t === 'f32'
+              ? a / b
+              : Math.trunc(a / b);
+      break;
+    case 'neg':
+      v = -a;
+      break;
+    case 'not':
+      return +!a;
+    case 'bool':
+      return +!!a;
+    case '<':
+      return +(a < b);
+    case '<=':
+      return +(a <= b);
+    case '>':
+      return +(a > b);
+    case '>=':
+      return +(a >= b);
+    case '==':
+      return +(a === b);
+    case '!=':
+      return +(a !== b);
+    case 'cast': {
+      const n = decode(a, src);
+      return encode(t === 'i32' ? Math.trunc(n) : n, t, at);
+    }
+    case 'raw':
+      v = a;
+      break;
+    case 'sat8':
+      v = Math.max(0, Math.min(a, 255));
+      break;
+    case 'sat_i8':
+      v = Math.max(-128, Math.min(a, 127));
+      break;
+    case 'relu':
+      v = Math.max(0, a);
+      break;
+    case 'mac8':
+      v = a + fit(b, 'i8', at) * fit(c, 'i8', at);
+      break;
+    case 'band':
+    case 'bor':
+    case 'bxor':
+      fit(a, 'u16', at);
+      fit(b, 'u16', at);
+      v = op === 'band' ? a & b : op === 'bor' ? a | b : a ^ b;
+      break;
+    case 'shl':
+    case 'shr':
+      fit(a, 'u16', at);
+      if (b < 0 || b > 15) fail(at, 'Shift by 0 to 15 bits.');
+      v = op === 'shl' ? (a << b) & 65535 : a >>> b;
+      break;
+    default:
+      throw Error('Unsupported operation ' + op);
+  }
+  return fit(t === 'f32' ? Math.fround(v) : v, t, at);
+}
+module.exports = { ranges, promoted, fit, encode, decode, math };
+
+};
+mods["./compiler"] = (module,require)=>{
+'use strict';
+const { parse, fail } = require('./parser');
+const { ranges, promoted, fit, encode, decode, math } = require('./math');
+const arity = new Map(
+  Object.entries({
+    f32: 1,
+    q16: 1,
+    i32: 1,
+    raw: 1,
+    mac8: 3,
+    sat_i8: 1,
+    sat8: 1,
+    band: 2,
+    bor: 2,
+    bxor: 2,
+    shl: 2,
+    shr: 2,
+    dot8: 2,
+    matmul: 2,
+    relu: 1,
+    at: 2,
+    len: 1,
+    argmax: 1,
+    sum: 1,
+  }),
+);
+function similar(x, y) {
+  if (x === y) return false;
+  if (x.toLowerCase() === y.toLowerCase()) return true;
+  if (Math.min(x.length, y.length) < 3 || Math.abs(x.length - y.length) > 1) return false;
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  if (x.length === y.length)
+    return (
+      x.slice(i + 1) === y.slice(i + 1) ||
+      (x[i] === y[i + 1] && x[i + 1] === y[i] && x.slice(i + 2) === y.slice(i + 2))
+    );
+  return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1);
+}
+function compile(src, options = {}) {
+  const ast = parse(src),
+    inputs = [],
+    states = [],
+    outputs = [],
+    ops = [],
+    warnings = [],
+    functions = new Map();
+  let regs = 0,
+    depth = 0,
+    budget = 50000,
+    periodUs = 0,
+    conditional = 0;
+  const scalar = (r, at) => {
+    if (r.shape) fail(at, 'Select a lane with at(vector, index) or use a reduction.');
+    return r;
+  };
+  const integer = (r, at) => {
+    scalar(r, at);
+    if (r.type !== 'i32' || r.dim) fail(at, 'An integer without units is required.');
+    return r;
+  };
+  function alloc(at, type = 'i32', dim = '', shape = null) {
+    const count = shape ? shape.reduce((a, b) => a * b, 1) : 1;
+    if (count > 4096 || regs + count > 32768) fail(at, 'Register or tensor limit exceeded.');
+    const r = { i: regs, type, dim, ...(shape ? { shape, count } : {}) };
+    regs += count;
+    return r;
+  }
+  function emit(at, op, to, args = [], more = {}) {
+    if (ops.length >= 8192) fail(at, 'More than 8,192 instructions.');
+    const row = { op, line: at.line, column: at.column, to, args, ...more };
+    ops.push(row);
+    return row;
+  }
+  function literal(at, n, t = 'i32', dim = '') {
+    const r = alloc(at, t, dim);
+    r.value = fit(n, t, at);
+    emit(at, 'lit', r, [], { value: r.value });
+    return r;
+  }
+  function compute(at, op, args, type = 'i32', dim = '') {
+    const r = alloc(at, type, dim);
+    if (args.every((x) => x.value !== undefined) && !conditional)
+      r.value = math(op, args[0]?.value, args[1]?.value, args[2]?.value, type, args[0].type, at);
+    emit(at, op, r, args);
+    return r;
+  }
+  function same(at, a, b) {
+    scalar(a, at);
+    scalar(b, at);
+    if (a.type !== b.type)
+      fail(at, 'Mixed numeric types. Convert explicitly using f32(), q16() or i32().');
+    if (a.dim !== b.dim)
+      fail(at, 'Incompatible units ' + (a.dim || 'scalar') + ' and ' + (b.dim || 'scalar') + '.');
+  }
+  function assign(at, r, x, t) {
+    same(at, r, x);
+    if (x.value !== undefined) fit(x.value, t, at);
+    emit(at, 'store', r, [x], { width: t });
+  }
+  function evaluate(n, env) {
+    if (++depth > 128 || --budget < 0) fail(n.at, 'Expression too complex.');
+    const r = lower(n, env);
+    depth--;
+    return r;
+  }
+  function lower(n, env) {
+    const { at, kind, id, op } = n,
+      ev = (x) => evaluate(x, env),
+      read = (x) => scalar(ev(x), x.at);
+    if (kind === 'num' || (kind === 'unary' && op === '-' && n.x.kind === 'num')) {
+      const l = kind === 'num' ? n : n.x,
+        v = kind === 'num' ? l.value : -l.value;
+      return literal(at, l.real ? Math.fround(v) : v, l.real ? 'f32' : 'i32', l.dim);
+    }
+    if (kind === 'ref') {
+      if (!env.has(id)) {
+        const hint = [...env.keys()].find((k) => similar(k, id));
+        fail(
+          at,
+          'Unknown name “' +
+            id +
+            '”. ' +
+            (hint ? 'Did you mean “' + hint + '”?' : 'Define it first.'),
+        );
+      }
+      return env.get(id).r;
+    }
+    if (kind === 'unary') {
+      const x = read(n.x);
+      return op === '-' ? compute(at, 'neg', [x], x.type, x.dim) : compute(at, 'not', [x]);
+    }
+    if (kind === 'binary') {
+      const a = read(n.a);
+      if (op === 'and' || op === 'or') {
+        const r = compute(at, 'bool', [a]);
+        delete r.value;
+        const jump = emit(at, op === 'and' ? 'jz' : 'jnz', null, [r]);
+        conditional++;
+        const b = read(n.b);
+        conditional--;
+        emit(at, 'bool', r, [b]);
+        jump.target = ops.length;
+        return r;
+      }
+      const b = read(n.b);
+      if (op === '*' || op === '/') {
+        if (a.type !== b.type) fail(at, 'Mixed types. Use explicit numeric conversion.');
+        if ((op === '*' && a.dim && b.dim) || (op === '/' && b.dim && a.dim !== b.dim))
+          fail(at, 'Unsupported combination of physical units.');
+        return compute(at, op, [a, b], a.type, op === '*' ? a.dim || b.dim : b.dim ? '' : a.dim);
+      }
+      same(at, a, b);
+      if (op === '%' && a.type !== 'i32') fail(at, 'Remainder needs integers.');
+      return ['+', '-', '%'].includes(op)
+        ? compute(at, op, [a, b], a.type, a.dim)
+        : compute(at, op, [a, b]);
+    }
+    if (kind === 'array') {
+      const matrix = n.args[0]?.kind === 'array',
+        rows = matrix ? n.args : [n],
+        cols = rows[0]?.args.length;
+      if (
+        !cols ||
+        rows.some((row) => row.kind !== 'array' || row.args.length !== cols) ||
+        rows.length * cols > 4096
+      )
+        fail(at, 'Use a rectangular tensor with 1 to 4096 lanes.');
+      const shape = matrix ? [rows.length, cols] : [cols],
+        flat = rows.flatMap((row) => row.args);
+      const r = alloc(at, 'i32', '', shape);
+      if (
+        flat.every(
+          (x) =>
+            (x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num')) &&
+            !(x.kind === 'num' ? x : x.x).dim &&
+            !(x.kind === 'num' ? x : x.x).real,
+        )
+      ) {
+        const values = flat.map((x) => fit(x.kind === 'num' ? x.value : -x.x.value, 'i32', x.at));
+        emit(at, 'data', r, [], { values });
+      } else
+        emit(
+          at,
+          'pack',
+          r,
+          flat.map((x) => integer(ev(x), x.at)),
+        );
+      return r;
+    }
+    const fn = functions.get(id),
+      expected = fn?.params.length ?? arity.get(id);
+    if (expected === undefined) fail(at, 'Unknown function ' + id + '.');
+    if (n.args.length !== expected) fail(at, id + ' expects ' + expected + ' argument(s).');
+    const args = n.args.map(ev),
+      [a, b] = args;
+    if (fn) return evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+    if (['i32', 'q16', 'f32', 'raw'].includes(id)) {
+      scalar(a, at);
+      if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
+      return compute(at, id === 'raw' ? 'raw' : 'cast', args, id === 'raw' ? a.type : id);
+    }
+    if (['matmul', 'dot8'].includes(id)) {
+      if (!a.shape || !b.shape || a.shape.at(-1) !== b.shape[0])
+        fail(at, 'Tensor shapes must align.');
+      const m = a.shape.length === 1 ? 1 : a.shape[0],
+        k = b.shape[0],
+        cols = b.shape[1] || 1;
+      if (id === 'dot8' && (a.shape.length !== 1 || b.shape.length !== 1))
+        fail(at, 'dot8 needs two vectors.');
+      const outShape = a.shape.slice(0, -1).concat(b.shape.slice(1));
+      const r = alloc(at, 'i32', '', outShape.length ? outShape : null);
+      emit(at, 'matmul', r, args, { m, k, cols, cost: m * k * cols });
+      return r;
+    }
+    if (['at', 'len', 'sum', 'argmax'].includes(id) || (id === 'relu' && a.shape)) {
+      if (!a.shape) fail(at, 'Expected a vector or matrix.');
+      if (id === 'len') return literal(at, a.count);
+      if (id === 'at') {
+        integer(b, at);
+        if (b.value !== undefined && (b.value < 0 || b.value >= a.count))
+          fail(at, 'Lane index outside tensor.');
+      }
+      const r = alloc(at, 'i32', '', id === 'relu' ? a.shape : null);
+      emit(at, id, r, args, { cost: id === 'at' ? 1 : a.count });
+      return r;
+    }
+    args.forEach((x) => integer(x, at));
+    return compute(at, id, args);
+  }
+  function block(body, env, top = false) {
+    for (const n of body) {
+      const { at, id } = n,
+        read = (x) => scalar(evaluate(x, env), x.at),
+        exists = () => env.has(id) || arity.has(id) || functions.has(id);
+      const kind = n.kind === 'assign' ? (env.has(id) ? 'set' : 'let') : n.kind;
+      if (kind === 'every') {
+        if (!top || periodUs || body.at(-1) !== n)
+          fail(at, 'Use one final every block at the top level.');
+        periodUs = n.us;
+        block(n.body, env, true);
+        continue;
+      }
+      if (['input', 'output', 'state', 'let', 'fn', 'track'].includes(kind)) {
+        if (!top && kind !== 'let')
+          fail(at, 'Declare ports, state and functions at the top level.');
+        if (exists()) fail(at, id + ' is already defined.');
+        if (n.kind === 'assign') {
+          const near = [...env.keys()].find((k) => similar(k, id));
+          if (near) {
+            const message =
+              'New name “' +
+              id +
+              '” resembles “' +
+              near +
+              '”. Use let for a new name or set for an update.';
+            if (options.strict) fail(at, message);
+            warnings.push({ line: at.line, column: at.column, message });
+          }
+        }
+        if (kind === 'fn') {
+          const stack = [n.x];
+          while (stack.length) {
+            const e = stack.pop();
+            if (e.kind === 'ref' && !n.params.includes(e.id))
+              fail(e.at, 'Use only declared function arguments.');
+            if (
+              e.kind === 'call' &&
+              (functions.get(e.id)?.params.length ?? arity.get(e.id)) !== e.args.length
+            )
+              fail(e.at, 'Unknown, recursive or invalid function call.');
+            if (e.args) stack.push(...e.args);
+            if (e.a) stack.push(e.a, e.b);
+            if (e.x) stack.push(e.x);
+          }
+          functions.set(id, n);
+          continue;
+        }
+        if (kind === 'input' || kind === 'state') {
+          let v = n.x,
+            sgn = 1;
+          if (v.kind === 'unary' && v.op === '-') {
+            v = v.x;
+            sgn = -1;
+          }
+          if (v.kind !== 'num') fail(at, 'Defaults must be numeric literals.');
+          const type = n.type || (v.real ? 'f32' : 'i32');
+          if (!ranges.has(type)) fail(at, 'Unknown type ' + type + '.');
+          if (v.dim && promoted(type) !== 'i32') fail(at, 'Units use integer base values.');
+          const value = encode(sgn * v.value, type, at),
+            r = alloc(at, promoted(type), v.dim);
+          const ports = kind === 'input' ? inputs : states;
+          emit(at, kind === 'input' ? 'read' : 'load', r, [], { index: ports.length });
+          ports.push({ name: id, type, dim: v.dim, r, value, line: at.line });
+          env.set(id, { r, type, ro: kind === 'input' });
+          continue;
+        }
+        const v = evaluate(n.x, env);
+        if (kind === 'track') {
+          scalar(v, at);
+          if (v.type !== 'i32') fail(at, 'track uses integer signals.');
+          const r = alloc(at, 'i32', v.dim),
+            carry = alloc(at),
+            index = states.length;
+          states.push(
+            { name: id, r, type: 'i32', dim: v.dim, value: 0 },
+            { name: '$' + id, r: carry, type: 'i32', dim: '', value: 0, hidden: true },
+          );
+          emit(at, 'load', r, [], { index });
+          emit(at, 'load', carry, [], { index: index + 1 });
+          emit(at, 'track', r, [v, carry], { n: n.n });
+          outputs.push({ name: id, type: 'i32', dim: v.dim, r });
+          env.set(id, { r, ro: true });
+          continue;
+        }
+        if (v.shape) {
+          if (n.type || kind !== 'let') fail(at, 'Only untyped locals hold tensors.');
+          env.set(id, { r: v, ro: true });
+          continue;
+        }
+        const type = n.type || v.type;
+        if (!ranges.has(type)) fail(at, 'Unknown type ' + type + '.');
+        const r = alloc(at, promoted(type), v.dim);
+        assign(at, r, v, type);
+        env.set(id, { r, type });
+        if (kind === 'output') outputs.push({ name: id, type, dim: v.dim, r });
+      } else if (kind === 'set') {
+        const slot = env.get(id);
+        if (!slot || slot.ro) fail(at, 'Cannot update ' + id + '. Use a declared mutable value.');
+        assign(at, slot.r, read(n.x), slot.type);
+      } else if (kind === 'if') {
+        const branch = emit(at, 'jz', null, [read(n.x)]);
+        block(n.yes, new Map(env));
+        const skip = n.no.length ? emit(at, 'jmp', null) : null;
+        branch.target = ops.length;
+        if (skip) {
+          block(n.no, new Map(env));
+          skip.target = ops.length;
+        }
+      } else if (kind === 'repeat') {
+        const count = alloc(at);
+        assign(at, count, integer(read(n.x), at), 'i32');
+        emit(at, 'count', null, [count]);
+        const index = literal(at, 0),
+          one = literal(at, 1);
+        delete index.value;
+        const local = new Map(env);
+        if (id) {
+          if (exists()) fail(at, 'Choose a new index name.');
+          local.set(id, { r: index, ro: true });
+        }
+        const start = ops.length,
+          branch = emit(at, 'jz', null, [compute(at, '<', [index, count])]);
+        block(n.body, local);
+        emit(at, '+', index, [index, one]);
+        emit(at, 'jmp', null, [], { target: start });
+        branch.target = ops.length;
+      } else emit(at, kind === 'check' ? 'check' : 'trace', null, [read(n.x)], { label: n.label });
+    }
+  }
+  block(ast, new Map(), true);
+  return { inputs, states, outputs, ops, regs, warnings, periodUs };
+}
+module.exports = { compile, arity };
+
+};
+mods["./c99"] = (module,require)=>{
+'use strict';
+const { ranges } = require('./math');
+const cname = (p, i) => 'p' + i + (/^[a-zA-Z0-9_]+$/.test(p.name) ? '_' + p.name.slice(0, 22) : '');
+const ctypes = {
+  i8: 'int8_t',
+  u8: 'uint8_t',
+  i16: 'int16_t',
+  u16: 'uint16_t',
+  i32: 'int32_t',
+  q16: 'int32_t',
+  f32: 'float',
+};
+const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
+function generateC(p) {
+  const code = [
+    '/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */',
+    '#include <stdint.h>',
+    '#include <float.h>',
+    '#ifndef RAI_TRACE',
+    '#define RAI_TRACE(line, value) ((void)(value))',
+    '#endif',
+    '#define RAI_PERIOD_US ' + p.periodUs + 'UL',
+  ];
+  const line = (s) => code.push(s),
+    put = (s) => line('    ' + s);
+  for (const [type, fields] of [
+    ['Inputs', p.inputs],
+    ['Outputs', p.outputs],
+    ['State', p.states],
+  ]) {
+    line('typedef struct {');
+    fields.forEach((x, i) =>
+      put(ctypes[x.type] + ' ' + cname(x, i) + ';' + (x.dim ? ' /* ' + x.dim + ' */' : '')),
+    );
+    if (!fields.length) put('uint8_t unused;');
+    line('} Rai' + type + ';');
+  }
+  for (const [name, list] of [
+    ['INPUTS', p.inputs],
+    ['STATE', p.states],
+  ])
+    line(
+      '#define RAI_DEFAULT_' +
+        name +
+        ' { ' +
+        (list.map((x) => lit(x.value)).join(', ') || 0) +
+        ' }',
+    );
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
+  put('union { int32_t i; float f; } r[' + Math.max(1, p.regs) + '];');
+  put('int64_t w=0; uint32_t fuel=1000000UL;');
+  put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
+  const ref = (x) => 'r[' + x.i + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const lane = (x, i) => 'r[' + x.i + '+(' + i + ')].i';
+  const targets = new Set(p.ops.map((x) => x.target));
+  const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
+  p.ops.forEach((o, ix) => {
+    const { op, to, args } = o,
+      [a, b, c] = args.map(ref),
+      [A, B] = args,
+      d = to ? ref(to) : null;
+    const assign = (x) => put(d + ' = ' + x + ';');
+    const guard = (x) => put('if (' + x + ') return ' + o.line + ';');
+    function wide(x) {
+      put('w = ' + x + ';');
+      guard('w < INT32_MIN || w > INT32_MAX');
+      assign('(int32_t)w');
+    }
+    function range(x, lo, hi) {
+      guard(x + ' < (' + lo + ') || ' + x + ' > ' + hi);
+    }
+    function loop(n, body) {
+      put('for (uint32_t j=0; j<' + n + 'U; ++j) {');
+      body();
+      put('}');
+    }
+    if (targets.has(ix)) line('L' + ix + ':');
+    put('/* ' + op + ' at line ' + o.line + ' */');
+    const cost = o.cost ?? to?.count ?? 1;
+    guard('fuel < ' + cost + 'U');
+    put('fuel -= ' + cost + 'U;');
+    switch (op) {
+      case 'read':
+      case 'load': {
+        const input = op === 'read',
+          ports = input ? p.inputs : p.states;
+        assign((input ? 'in' : 'state') + '->' + cname(ports[o.index], o.index));
+        break;
+      }
+      case 'store':
+        if (['i8', 'i16', 'u8', 'u16'].includes(o.width)) range(a, ...ranges.get(o.width));
+        assign(a);
+        break;
+      case 'lit':
+        assign(lit(o.value));
+        break;
+      case 'track':
+        put('w=(int64_t)' + d + ' * ' + (o.n - 1) + ' + ' + a + ' + ' + b + ';');
+        assign('(int32_t)(w / ' + o.n + ')');
+        put(b + '=(int32_t)(w % ' + o.n + ');');
+        break;
+      case 'neg':
+        if (to.type === 'f32') assign('-' + a);
+        else wide('-(int64_t)' + a);
+        break;
+      case 'bool':
+        assign('!!' + a);
+        break;
+      case 'not':
+        assign('!' + a);
+        break;
+      case '<':
+      case '>':
+      case '<=':
+      case '>=':
+      case '==':
+      case '!=':
+        assign(a + ' ' + op + ' ' + b);
+        break;
+      case '+':
+      case '-':
+      case '*':
+      case '/':
+      case '%': {
+        if (op === '/' || op === '%') guard(b + ' == 0');
+        if (to.type === 'f32') assign(a + ' ' + op + ' ' + b);
+        else if (to.type === 'q16' && op === '*') wide('(int64_t)' + a + ' * ' + b + ' / 65536LL');
+        else if (to.type === 'q16' && op === '/') wide('(int64_t)' + a + ' * 65536LL / ' + b);
+        else wide('(int64_t)' + a + ' ' + op + ' ' + b);
+        break;
+      }
+      case 'raw':
+        assign(a);
+        break;
+      case 'cast': {
+        if (to.type === A.type) assign(a);
+        else if (to.type === 'f32') assign('(float)' + a + (A.type === 'q16' ? ' / 65536.0f' : ''));
+        else if (A.type === 'f32') {
+          const scale = to.type === 'q16' ? '65536.0' : '1.0';
+          guard(
+            '(double)' +
+              a +
+              ' * ' +
+              scale +
+              ' >= 2147483648.0 || (double)' +
+              a +
+              ' * ' +
+              scale +
+              ' < -2147483648.0',
+          );
+          assign('(int32_t)((double)' + a + ' * ' + scale + ')');
+        } else if (to.type === 'q16') wide('(int64_t)' + a + ' * 65536LL');
+        else assign(a + ' / 65536L');
+        break;
+      }
+      case 'band':
+      case 'bor':
+      case 'bxor':
+        range(a, 0, 65535);
+        range(b, 0, 65535);
+        assign(a + { band: ' & ', bor: ' | ', bxor: ' ^ ' }[op] + b);
+        break;
+      case 'shl':
+      case 'shr':
+        range(a, 0, 65535);
+        range(b, 0, 15);
+        assign('(int32_t)(((uint32_t)' + a + (op === 'shl' ? ' << ' : ' >> ') + b + ') & 65535UL)');
+        break;
+      case 'sat8':
+      case 'sat_i8': {
+        const [lo, hi] = ranges.get(op === 'sat8' ? 'u8' : 'i8');
+        assign(
+          a + ' < ' + lo + ' ? ' + lo + ' : (' + a + ' > ' + hi + ' ? ' + hi + ' : ' + a + ')',
+        );
+        break;
+      }
+      case 'mac8':
+        range(b, -128, 127);
+        range(c, -128, 127);
+        wide('(int64_t)' + a + ' + (int64_t)' + b + ' * ' + c);
+        break;
+      case 'pack':
+        args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
+        break;
+      case 'data':
+        put('{ static const int32_t data[] = {' + o.values.map(lit).join(', ') + '};');
+        loop(to.count, () => put(lane(to, 'j') + ' = data[j];'));
+        put('}');
+        break;
+      case 'matmul':
+        put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
+        loop(o.cols, () => {
+          put('int32_t total=0;');
+          put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
+          const left = lane(A, 'i*' + o.k + '+k'),
+            right = lane(B, 'k*' + o.cols + '+j');
+          range(left, -128, 127);
+          range(right, -128, 127);
+          put('total += ' + left + ' * ' + right + '; }');
+          put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+        });
+        put('}');
+        break;
+      case 'sum':
+        assign('0');
+        loop(A.count, () => wide('(int64_t)' + d + ' + ' + lane(A, 'j')));
+        break;
+      case 'at':
+        range(b, 0, A.count - 1);
+        assign(lane(A, b));
+        break;
+      case 'argmax':
+        assign('0');
+        loop(A.count, () =>
+          put('if (' + lane(A, 'j') + ' > ' + lane(A, d) + ') ' + d + '=(int32_t)j;'),
+        );
+        break;
+      case 'relu':
+        if (A.shape)
+          loop(A.count, () =>
+            put(lane(to, 'j') + ' = ' + lane(A, 'j') + ' < 0 ? 0 : ' + lane(A, 'j') + ';'),
+          );
+        else assign(a + ' < 0 ? 0 : ' + a);
+        break;
+      case 'trace':
+        put(
+          'RAI_TRACE(' +
+            o.line +
+            ', ' +
+            (A.type === 'q16' ? '((double)' + a + '/65536.0)' : a) +
+            ');',
+        );
+        break;
+      case 'count':
+        range(a, 0, 1024);
+        break;
+      case 'check':
+        guard('!' + a);
+        break;
+      case 'jz':
+      case 'jnz':
+      case 'jmp':
+        put(
+          (op === 'jmp' ? '' : 'if (' + (op === 'jz' ? '!' : '') + a + ') ') +
+            'goto L' +
+            o.target +
+            ';',
+        );
+        break;
+      default:
+        throw Error('Unsupported instruction ' + op);
+    }
+    if (to?.type === 'f32') guard(finite(d));
+  });
+  if (targets.has(p.ops.length)) line('L' + p.ops.length + ':');
+  for (const [name, list] of [
+    ['out', p.outputs],
+    ['state', p.states],
+  ])
+    list.forEach((x, i) =>
+      put(name + '->' + cname(x, i) + ' = (' + ctypes[x.type] + ')' + ref(x.r) + ';'),
+    );
+  put('return 0;');
+  line('}');
+  line(
+    'int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }',
+  );
+  if (p.periodUs)
+    line(`
+typedef struct { uint32_t last; uint8_t started; } RaiClock;
+/* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
+int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    uint32_t elapsed = now - clock->last;
+    *missed = 0;
+    if (clock->started && elapsed < RAI_PERIOD_US) return -1;
+    int32_t err = rai_tick(in, out, state);
+    if (err) return err;
+    if (clock->started) *missed = elapsed / RAI_PERIOD_US - 1;
+    clock->last = clock->started ? now - elapsed % RAI_PERIOD_US : now;
+    clock->started = 1;
+    return 0;
+}`);
+  return code.join('\n') + '\n';
+}
+module.exports = { cname, ctypes, generateC };
+
+};
+mods["./sim"] = (module,require)=>{
+'use strict';
+const { fail } = require('./parser');
+const { math, fit, encode, decode } = require('./math');
+const at = { line: 1, column: 1 };
+function simulate(p, overrides = {}, previous = {}, options = {}) {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides))
+    fail(at, 'Expected an input record.');
+  const values = new Map(),
+    r = new Float64Array(p.regs),
+    traces = [],
+    events = [];
+  for (const [raw, v] of Object.entries(overrides)) {
+    const name = raw.normalize('NFC');
+    if (values.has(name) || !p.inputs.some((x) => x.name === name))
+      fail(at, 'Duplicate or unknown input ' + name + '.');
+    values.set(name, v);
+  }
+  let pc = 0,
+    steps = 0,
+    checks = 0,
+    traceCount = 0;
+  while (pc < p.ops.length) {
+    const o = p.ops[pc++],
+      { op, to, args } = o,
+      [a, b, c] = args.map((x) => r[x.i]),
+      dst = to?.i,
+      A = args[0],
+      B = args[1];
+    steps += o.cost ?? to?.count ?? 1;
+    if (steps > 1000000) fail(o, 'One million operations exceeded.');
+    let v;
+    switch (op) {
+      case 'lit':
+        v = o.value;
+        break;
+      case 'read': {
+        const x = p.inputs[o.index];
+        if (options.strict && !values.has(x.name))
+          fail(o, 'Missing required reading ' + x.name + '.');
+        v = values.has(x.name) ? encode(values.get(x.name), x.type, o) : x.value;
+        break;
+      }
+      case 'load': {
+        const s = p.states[o.index];
+        v = Object.hasOwn(previous, s.name) ? previous[s.name] : s.value;
+        break;
+      }
+      case 'store':
+        v = fit(a, o.width, o);
+        break;
+      case 'track': {
+        const total = r[dst] * (o.n - 1) + a + b;
+        v = Math.trunc(total / o.n);
+        r[B.i] = total - v * o.n;
+        break;
+      }
+      case 'data':
+        r.set(o.values, dst);
+        break;
+      case 'pack':
+        args.forEach((x, i) => (r[dst + i] = r[x.i]));
+        break;
+      case 'matmul':
+        for (let i = 0; i < o.m; i++)
+          for (let j = 0; j < o.cols; j++) {
+            let sum = 0;
+            for (let k = 0; k < o.k; k++)
+              sum += fit(r[A.i + i * o.k + k], 'i8', o) * fit(r[B.i + k * o.cols + j], 'i8', o);
+            r[dst + i * o.cols + j] = sum;
+          }
+        break;
+      case 'at':
+        if (b < 0 || b >= A.count) fail(o, 'Lane index outside tensor.');
+        v = r[A.i + b];
+        break;
+      case 'sum':
+        v = 0;
+        for (let i = 0; i < A.count; i++) v = fit(v + r[A.i + i], 'i32', o);
+        break;
+      case 'argmax':
+        v = 0;
+        for (let i = 1; i < A.count; i++) if (r[A.i + i] > r[A.i + v]) v = i;
+        break;
+      case 'relu':
+        if (A.shape) {
+          for (let i = 0; i < A.count; i++) r[dst + i] = Math.max(0, r[A.i + i]);
+        } else v = Math.max(0, a);
+        break;
+      case 'jz':
+        if (!a) pc = o.target;
+        break;
+      case 'jnz':
+        if (a) pc = o.target;
+        break;
+      case 'jmp':
+        pc = o.target;
+        break;
+      case 'count':
+        if (a < 0 || a > 1024) fail(o, 'Repeat count must be from 0 to 1024.');
+        break;
+      case 'check':
+        if (!a) fail(o, 'Check failed · ' + o.label);
+        checks++;
+        break;
+      case 'trace':
+        if (++traceCount <= 256)
+          traces.push({ line: o.line, label: o.label, value: decode(a, A.type), unit: A.dim });
+        break;
+      default:
+        v = math(op, a, b, c, to.type, A.type, o);
+    }
+    if (v !== undefined) r[dst] = v;
+    if (options.debug && events.length < 2048)
+      events.push({
+        line: o.line,
+        op,
+        reg: dst,
+        value: to
+          ? to.shape
+            ? Array.from(r.slice(dst, dst + Math.min(to.count, 12)))
+            : decode(r[dst], to.type)
+          : undefined,
+      });
+  }
+  const raw = Object.fromEntries(p.states.map((x) => [x.name, r[x.r.i]]));
+  const state = Object.fromEntries(
+    p.states.filter((s) => !s.hidden).map((s) => [s.name, decode(raw[s.name], s.type)]),
+  );
+  return {
+    raw,
+    result: {
+      state,
+      ports: p.outputs.map((x) => ({
+        name: x.name,
+        type: x.type,
+        unit: x.dim,
+        value: decode(r[x.r.i], x.type),
+      })),
+      steps,
+      checks,
+      traceCount,
+      traces,
+      events,
+    },
+  };
+}
+function machine(p, options = {}) {
+  let memory = {},
+    tick = 0,
+    last = null;
+  const snapshot = () =>
+    Object.fromEntries(
+      p.states
+        .filter((x) => !x.hidden)
+        .map((x) => [
+          x.name,
+          decode(Object.hasOwn(memory, x.name) ? memory[x.name] : x.value, x.type),
+        ]),
+    );
+  function step(values = {}, commit = true) {
+    const { raw, result } = simulate(p, values, memory, options);
+    result.timeUs = p.periodUs ? tick * p.periodUs : null;
+    result.tick = tick + 1;
+    if (commit) {
+      memory = raw;
+      tick++;
+    }
+    return result;
+  }
+  return Object.freeze({
+    tick: (values) => step(values),
+    preview: (values) => step(values, false),
+    snapshot,
+    reset() {
+      memory = {};
+      tick = 0;
+      last = null;
+    },
+    poll(now, values) {
+      if (
+        !p.periodUs ||
+        !Number.isSafeInteger(now) ||
+        now < 0 ||
+        !Number.isSafeInteger(now + p.periodUs)
+      )
+        fail(at, 'Expected a scheduled program and a nonnegative timestamp in microseconds.');
+      if (last !== null && now < last) fail(at, 'Time moved backwards.');
+      if (last !== null && now - last < p.periodUs) return null;
+      const skipped = last === null ? 0 : Math.floor((now - last) / p.periodUs) - 1;
+      const result = step(values);
+      last = last === null ? now : last + (skipped + 1) * p.periodUs;
+      return { ...result, timeUs: last, missed: skipped };
+    },
+  });
+}
+module.exports = { simulate, machine };
+
+};
+mods["./index"] = (module,require)=>{
+'use strict';
+const { RaiError, format, lex } = require('./parser');
+const { compile } = require('./compiler');
+const { machine } = require('./sim');
+const { decode } = require('./math');
+const { generateC, cname } = require('./c99');
+const version = require('./package.json').version;
+const createMachine = (src, opts = {}) => machine(compile(src, opts), opts);
+const run = (src, inputs, opts) => createMachine(src, opts).tick(inputs);
+const emitC = (src, opts) => generateC(compile(src, opts));
+function check(src, opts) {
+  const p = compile(src, opts);
+  function fields(list) {
+    return list.map((x, i) => ({
+      name: x.name,
+      type: x.type,
+      cName: cname(x, i),
+      unit: x.dim,
+      internal: !!x.hidden,
+      ...(x.value !== undefined ? { initial: decode(x.value, x.type) } : {}),
+    }));
+  }
+  return {
+    warnings: p.warnings,
+    periodUs: p.periodUs,
+    instructions: p.ops.length,
+    registers: p.regs,
+    inputs: fields(p.inputs),
+    outputs: fields(p.outputs),
+    states: fields(p.states),
+  };
+}
+module.exports = { RaiError, version, check, createMachine, emitC, run, format, lex, compile };
+
+};
+function get(k){if(cache[k])return cache[k];const m={exports:{}};mods[k](m,get);return cache[k]=m.exports}return get("./index")})();
+module.exports=Rai;

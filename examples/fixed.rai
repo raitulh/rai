@@ -1,0 +1,3 @@
+input demand: q16 = 12.5
+gain = q16(0.25)
+output scaled: q16 = demand * gain

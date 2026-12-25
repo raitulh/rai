@@ -1,0 +1,54 @@
+{
+  "track": {
+    "prefix": "rai-track",
+    "body": ["input sample = 80", "track level = sample over 4"]
+  },
+  "track-bn": {
+    "prefix": "rai-track-bn",
+    "body": ["ইনপুট মান = ৮০", "মসৃণ ফল = মান ধাপে ৪"]
+  },
+  "neuron": {
+    "prefix": "rai-neuron",
+    "body": [
+      "input x0: i8 = 12",
+      "input x1: i8 = -4",
+      "input x2: i8 = 7",
+      "input bias: i16 = 3",
+      "x = [x0, x1, x2]",
+      "w = [2, -3, 4]",
+      "output activation: i8 = sat_i8(dot8(x, w) + bias)"
+    ]
+  },
+  "robot": {
+    "prefix": "rai-robot",
+    "body": [
+      "input distance: u16 = 42cm",
+      "input valid: u8 = 1",
+      "every 10ms {",
+      "    output pwm: u8 = 0",
+      "    if valid == 1 and distance > 15cm {",
+      "        pwm = sat8(raw(distance - 15cm) / 2)",
+      "    }",
+      "    check valid == 1 or pwm == 0",
+      "}"
+    ]
+  },
+  "classifier": {
+    "prefix": "rai-classifier",
+    "body": [
+      "# Three sensor features and three class scores",
+      "input left: i8 = 24",
+      "input center: i8 = 5",
+      "input right: i8 = 3",
+      "x = [left, center, right]",
+      "weights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]",
+      "scores = relu(matmul(weights, x))",
+      "output direction = argmax(scores)",
+      "output peak_score = at(scores, direction)"
+    ]
+  },
+  "hello": {
+    "prefix": "rai-hello",
+    "body": ["price = 25", "quantity = 4", "print price * quantity"]
+  }
+}

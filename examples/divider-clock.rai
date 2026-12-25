@@ -1,0 +1,3 @@
+state phase = 0
+phase = (phase + 1) % 8
+output pulse = phase == 0

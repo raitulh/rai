@@ -1,0 +1,119 @@
+'use strict';
+const assert = require('node:assert/strict'),
+  fs = require('fs'),
+  path = require('path'),
+  os = require('os'),
+  { execFileSync } = require('child_process');
+const rai = require('..'),
+  { host } = require('../src/native');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rai native ')),
+  cc = process.env.CC || 'cc';
+const flags = [
+  '-std=c99',
+  '-pedantic',
+  '-O2',
+  '-ffp-contract=off',
+  '-Wall',
+  '-Wextra',
+  '-Werror',
+  '-fno-inline',
+];
+if (process.platform === 'linux' && !process.env.RAI_NO_SANITIZER)
+  flags.push('-fsanitize=undefined', '-fno-sanitize-recover=all');
+function execute(code, args = []) {
+  const f = path.join(dir, 'kernel.c'),
+    out = path.join(dir, 'prog');
+  fs.writeFileSync(f, code);
+  execFileSync(cc, [...flags, f, '-o', out], { timeout: 30000 });
+  return execFileSync(out, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 60000,
+  });
+}
+const read = (name) => fs.readFileSync('examples/' + name + '.rai', 'utf8');
+function test(src, body) {
+  execute(
+    rai.emitC(src) +
+      '\nint main(void){\nRaiInputs in=RAI_DEFAULT_INPUTS;\nRaiOutputs out={0};\n' +
+      body +
+      '\nreturn 0;}\n',
+  );
+}
+try {
+  const files = fs.readdirSync('examples').filter((x) => x.endsWith('.rai'));
+  for (const file of files) {
+    const src = read(file.slice(0, -4));
+    try {
+      const actual = execute(host(rai.compile(src)))
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      const { ports } = rai.run(src);
+      assert.equal(ports.length, actual.length);
+      ports.forEach((port, i) => {
+        const [name, value] = actual[i].split(' = ');
+        assert.equal(name, port.name);
+        assert.ok(Math.abs(+value - port.value) <= Math.max(1, Math.abs(port.value)) * 1e-8);
+      });
+    } catch (e) {
+      console.error(file);
+      throw e;
+    }
+  }
+  console.log('C99 host builds and default outputs matched for ' + files.length + ' examples.');
+  test(
+    read('motor'),
+    `for(unsigned d=0;d<65536;d++)for(unsigned g=0;g<256;g++){
+ in.p0_distance_cm=d;in.p1_gain=g;
+ unsigned x=d>15?(d-15)*g:0;
+ if(rai_step(&in,&out)||out.p0_pwm!=(x>255?255:x))return 1;
+ }`,
+  );
+  test(
+    read('neuron'),
+    `for(int a=-128;a<=127;a++)for(int b=-128;b<=127;b++)for(int c=-128;c<=127;c++){
+ in.p0_x0=a;in.p1_x1=b;in.p2_x2=c;
+ int x=2*a-3*b+4*c+3;
+ if(rai_step(&in,&out)||out.p0_activation!=(x<-128?-128:x>127?127:x))return 1;
+ }`,
+  );
+  test(
+    read('track').trim() + '\ncheck sample>=0',
+    `RaiState s=RAI_DEFAULT_STATE;
+ for(int i=0;i<100;i++){if(rai_tick(&in,&out,&s))return 1;}
+ if(out.p0_level!=80)return 2;
+ in.p0_sample=-9;
+ if(rai_tick(&in,&out,&s)!=3 || out.p0_level!=80 || s.p0_level!=80 || s.p1!=0)return 3;`,
+  );
+  test(
+    read('robot'),
+    `RaiState s=RAI_DEFAULT_STATE;RaiClock clock={0};uint32_t missed;
+ if(rai_poll(0,&clock,&in,&out,&s,&missed)||out.p0_pwm!=135)return 1;
+ if(rai_poll(1,&clock,&in,&out,&s,&missed)!=-1)return 2;
+ in.p1_valid=0;if(rai_poll(31000,&clock,&in,&out,&s,&missed)||missed!=2||out.p0_pwm)return 3;
+ clock.last=UINT32_MAX-1000;
+ if(rai_poll(8999,&clock,&in,&out,&s,&missed)||missed)return 4;`,
+  );
+  test('input idx=1\noutput y=at([6,8],idx)', 'in.p0_idx=-1;if(rai_step(&in,&out)!=2)return 1;');
+  test(
+    'input x = 0\noutput ok = x != 0 and 7 / x > 0',
+    'if(rai_step(&in,&out)||out.p0_ok)return 1;',
+  );
+  test('input x = 0\noutput y = -2147483648 / x', 'in.p0_x=-1;if(rai_step(&in,&out)!=2)return 1;');
+  test(
+    'input d:q16=5.5\noutput outval=d/q16(2)',
+    'if(rai_step(&in,&out)||out.p0_outval!=180224)return 1;',
+  );
+  const vector = Array(32).fill(1),
+    data = JSON.stringify(Array(32).fill(vector));
+  test(
+    'y=matmul(' + data + ',' + JSON.stringify(vector) + ')\noutput total=sum(y)',
+    'if(rai_step(&in,&out)||out.p0_total!=1024)return 1;',
+  );
+  console.log(
+    'OK | 33,554,432 fixed PWM and INT8 input combinations, bounds, timer wrap, fault rollback and 32x32 matvec',
+  );
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true });
+}

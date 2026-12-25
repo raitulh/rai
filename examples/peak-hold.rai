@@ -1,0 +1,6 @@
+input value = 93
+state highest = 0
+if value > highest {
+    highest = value
+}
+output peak = highest

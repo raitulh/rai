@@ -1,0 +1,2 @@
+input spent = 750us
+output left = 1ms - spent

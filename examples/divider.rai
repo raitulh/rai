@@ -1,0 +1,2 @@
+input supply = 5V
+output half = supply / 2

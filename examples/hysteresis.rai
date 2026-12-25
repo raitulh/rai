@@ -1,0 +1,9 @@
+input temp = 37
+state fan = 0
+if temp >= 35 {
+    fan = 1
+}
+if temp <= 30 {
+    fan = 0
+}
+output active = fan

@@ -1,0 +1,2 @@
+input divisor = 0
+output above = divisor != 0 and 100 / divisor > 3

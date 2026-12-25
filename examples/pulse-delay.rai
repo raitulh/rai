@@ -1,0 +1,2 @@
+input time = 2ms
+output edge = time + 350us

@@ -1,0 +1,2 @@
+input wheel_ticks = 44
+output is_even = wheel_ticks % 2 == 0

@@ -1,0 +1,2 @@
+input range = 90mm
+output close = range < 12cm

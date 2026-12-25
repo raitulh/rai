@@ -1,0 +1,4 @@
+input speed = 99
+input turn = 26
+output left = sat8(speed - turn)
+output right = sat8(speed + turn)

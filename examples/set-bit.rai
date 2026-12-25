@@ -1,0 +1,2 @@
+input flags: u8 = 1
+output enabled = bor(flags, 8)

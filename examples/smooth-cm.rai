@@ -1,0 +1,3 @@
+input distance = 35cm
+track mean = distance over 3
+output alert = mean < 10cm

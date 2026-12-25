@@ -1,0 +1,2 @@
+input q: i8 = -32
+output value = f32(q) / 16.0

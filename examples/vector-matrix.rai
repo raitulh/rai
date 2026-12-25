@@ -1,0 +1,4 @@
+v = [4, -1]
+w = [[1, 3, 2], [4, 1, -1]]
+y = matmul(v, w)
+output first = at(y, 0)

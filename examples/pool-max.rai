@@ -1,0 +1,2 @@
+patch = [[4, 9], [7, 3]]
+output peak = at(patch, argmax(patch))

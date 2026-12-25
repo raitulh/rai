@@ -1,0 +1,2 @@
+input duty: u8 = 70
+output inverse: u8 = 255 - duty

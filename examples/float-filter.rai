@@ -1,0 +1,4 @@
+input sensor = 24.5
+state memory: f32 = 0.0
+memory = memory * 0.75 + sensor * 0.25
+output estimate = memory

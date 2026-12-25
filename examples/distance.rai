@@ -1,0 +1,2 @@
+input gap = 26cm
+output margin = gap - 120mm

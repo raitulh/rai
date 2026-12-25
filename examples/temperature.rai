@@ -1,0 +1,2 @@
+input celsius = 25.0
+output fahrenheit = celsius * 1.8 + 32.0

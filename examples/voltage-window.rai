@@ -1,0 +1,2 @@
+input rail = 3.3V
+output good = rail >= 3100mV and rail <= 3500mV

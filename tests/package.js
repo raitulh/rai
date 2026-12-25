@@ -1,0 +1,33 @@
+const fs = require('fs'),
+  path = require('path'),
+  assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rai local '));
+const npm = (...args) =>
+  execFileSync(
+    process.execPath,
+    [process.env.npm_execpath, ...args, '--offline', '--ignore-scripts', '--no-audit', '--no-fund'],
+    { encoding: 'utf8' },
+  );
+try {
+  const name = JSON.parse(npm('pack', '--json', '--pack-destination', tmp))[0].filename;
+  fs.writeFileSync(path.join(tmp, 'package.json'), '{"private":true}');
+  npm('install', '--prefix', tmp, path.join(tmp, name));
+  const dir = path.join(tmp, 'node_modules', 'rai-embedded'),
+    api = require(dir);
+  assert.equal(api.run('print 6*7').traces[0].value, 42);
+  assert.match(
+    execFileSync(process.execPath, [path.join(dir, 'rai.js'), 'demo', '--bn'], {
+      encoding: 'utf8',
+      cwd: tmp,
+    }),
+    /মসৃণ/,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(dir, 'Rai-Playground.html'), 'utf8'),
+    fs.readFileSync('Rai-Playground.html', 'utf8'),
+  );
+  console.log('OK | installed local tarball, module, CLI, offline HTML');
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}

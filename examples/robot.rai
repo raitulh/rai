@@ -1,0 +1,9 @@
+input distance: u16 = 42cm
+input valid: u8 = 1
+every 10ms {
+    output pwm: u8 = 0
+    if valid == 1 and distance > 15cm {
+        pwm = sat8(raw(distance - 15cm) / 2)
+    }
+    check valid == 1 or pwm == 0
+}

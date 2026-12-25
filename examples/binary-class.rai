@@ -1,0 +1,3 @@
+input x: i8 = -3
+input y: i8 = 12
+output decision = dot8([x, y], [2, 1]) > 0

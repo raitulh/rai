@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.venv/
+*.elf
+*.o
+*.tgz
+*.exe
+__pycache__/
+.pio/

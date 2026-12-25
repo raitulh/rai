@@ -1,0 +1,7 @@
+input sample: u8 = 80
+state level: u8 = 0
+state carry = 0
+mix = level * 3 + sample + carry
+level = mix / 4
+carry = mix % 4
+output filtered: u8 = level

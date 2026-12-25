@@ -1,0 +1,6 @@
+input left = 3
+input right = 7
+output peak = left
+if right > left {
+    peak = right
+}

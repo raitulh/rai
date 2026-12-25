@@ -1,0 +1,5 @@
+input byte: u8 = 23
+output parity = 0
+repeat 8 as i {
+    parity = bxor(parity, band(shr(byte, i), 1))
+}

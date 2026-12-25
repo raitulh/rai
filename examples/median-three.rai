@@ -1,0 +1,10 @@
+input a = 14
+input b = 43
+input c = 20
+output median = a
+if (a <= b and b <= c) or (c <= b and b <= a) {
+    median = b
+}
+if (a <= c and c <= b) or (b <= c and c <= a) {
+    median = c
+}

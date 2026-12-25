@@ -1,0 +1,2 @@
+input fahrenheit = 68.0
+output celsius = (fahrenheit - 32.0) / 1.8

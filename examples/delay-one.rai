@@ -1,0 +1,4 @@
+input sample = 16
+state last = 0
+output delayed = last
+last = sample

@@ -1,0 +1,2 @@
+input flags: u8 = 255
+output clear = band(flags, 251)

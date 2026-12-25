@@ -1,0 +1,2702 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Write a sensor filter in two lines. Debug Rai code, simulate a robot controller or try INT8 inference and generate C99 in your browser.">
+<meta name="theme-color" content="#f5f7fc"><title>Rai · Embedded programming playground</title>
+<style>:root {
+  --ink: #151c36;
+  --purple: #5141d9;
+  --sub: #555f7a;
+  --edge: #dce1ee;
+  --paper: #f5f7fc;
+  --mono: 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    1rem/1.5 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+h1,
+h2,
+p,
+pre {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(1.65rem, 2.55vw, 2.6rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  font-weight: 710;
+}
+h2 {
+  font-size: 1.13rem;
+  letter-spacing: -0.02em;
+}
+button,
+input,
+select,
+a {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+a {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  font-size: 0.9rem;
+  font-weight: 560;
+  padding: 0.57rem 0.78rem;
+  text-decoration: none;
+  gap: 0.5rem;
+  white-space: nowrap;
+  background: transparent;
+}
+button:hover,
+a:hover,
+select:hover {
+  background: #ecebff;
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #806fff;
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+.wrap {
+  width: min(93%, 1300px);
+  margin: auto;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.spread {
+  justify-content: space-between;
+}
+header {
+  background: #fff;
+  border-bottom: 1px solid var(--edge);
+}
+header > .row {
+  min-height: 74px;
+}
+.brand {
+  font-size: 1.8rem;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.brand span {
+  font-size: 0.88rem;
+  color: var(--sub);
+  font-weight: 500;
+  border-left: 1px solid var(--edge);
+  padding-left: 1rem;
+  margin-left: 0.35rem;
+  letter-spacing: 0;
+}
+.intro {
+  margin: 2.1rem 0 1.7rem;
+  align-items: flex-end;
+}
+#sub {
+  color: var(--sub);
+  margin-top: 0.48rem;
+  font-size: 1rem;
+}
+#lang,
+#next,
+.jump {
+  background: #eeecff;
+  color: #4939c5;
+}
+#lang:hover,
+#next:hover {
+  background: #e3dffe;
+}
+.primary {
+  background: var(--purple);
+  color: white;
+  padding: 0.68rem 1.45rem;
+  gap: 0.75rem;
+}
+.primary:hover {
+  background: #392bc3;
+}
+kbd {
+  font: 0.86rem var(--mono);
+  color: #e5e2ff;
+}
+.outline,
+select {
+  border: 1px solid var(--edge);
+  background: white;
+}
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23474b71' stroke-width='1.7'/%3E%3C/svg%3E");
+  background-position: right 0.85rem center;
+  background-repeat: no-repeat;
+  padding-right: 2.2rem;
+  text-overflow: ellipsis;
+}
+#example {
+  width: 235px;
+  padding-block: 0.68rem;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 20px;
+}
+.panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  overflow: hidden;
+  height: clamp(606px, calc(100dvh - 290px), 820px);
+}
+.bar,
+.foot {
+  padding: 0 1.2rem;
+  flex: none;
+}
+.bar {
+  border-bottom: 1px solid var(--edge);
+  min-height: 57px;
+  overflow: auto;
+}
+.mono,
+code,
+pre {
+  font-family: var(--mono);
+}
+#name {
+  font-size: 0.93rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tools {
+  gap: 0.35rem;
+}
+.tools button {
+  padding: 0.52rem 0.42rem;
+  color: #414961;
+}
+#editor {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.layer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+#lines,
+#paint,
+#code {
+  font: 1rem/1.92 var(--mono);
+  font-variant-ligatures: none;
+  tab-size: 4;
+  letter-spacing: 0;
+  padding: 1.35rem 0.85rem;
+  margin: 0;
+  white-space: pre;
+  overflow: auto;
+  border: 0;
+}
+#lines {
+  min-width: 47px;
+  color: #7c85a6;
+  background: #fafbfe;
+  border-right: 1px solid #eef1f7;
+  text-align: right;
+  overflow: hidden;
+}
+#paint,
+#code {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+}
+#paint {
+  overflow: hidden;
+  pointer-events: none;
+}
+#code {
+  color: transparent;
+  background: transparent;
+  caret-color: var(--ink);
+  outline: none;
+}
+#code:focus {
+  box-shadow: inset 0 0 0 2px #d9d5fa;
+}
+#code::selection {
+  background: #7569ee3c;
+}
+.key {
+  color: #6b40cd;
+  font-weight: 650;
+}
+.numlit {
+  color: #ac4304;
+}
+.fn {
+  color: #006f64;
+}
+.comment {
+  color: #626f81;
+}
+.lesson {
+  background: #fafbff;
+  padding: 1.25rem;
+  border-top: 1px solid var(--edge);
+}
+.lesson p,
+#scopeNote,
+dialog p {
+  color: var(--sub);
+  font-size: 0.94rem;
+  margin: 0.45rem 0 0.85rem;
+}
+.foot {
+  color: var(--sub);
+  font-size: 0.875rem;
+  border-top: 1px solid var(--edge);
+  min-height: 44px;
+}
+.tabs {
+  gap: 1.1rem;
+}
+.tabs button {
+  border-radius: 0;
+  height: 56px;
+  padding: 0.5rem 0.35rem;
+  color: var(--sub);
+}
+.tabs [aria-pressed='true'] {
+  color: var(--purple);
+  box-shadow: inset 0 -3px var(--purple);
+}
+.view {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 1rem 1.25rem;
+}
+.chart {
+  border-radius: 13px;
+  background: #101930;
+  color: #fff;
+  margin: 0.85rem 0;
+  padding: 1.13rem;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #ffb575;
+}
+.legend span:last-child {
+  color: #56ebc7;
+}
+.legend span:before {
+  content: '';
+  width: 19px;
+  height: 3px;
+  background: currentColor;
+  border-radius: 4px;
+}
+.legend b {
+  font: 600 1.4rem var(--mono);
+}
+#graph {
+  display: block;
+  width: 100%;
+  max-height: clamp(176px, calc(100dvh - 682px), 270px);
+  margin: 0.6rem 0;
+  overflow: visible;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#grid path {
+  fill: none;
+  stroke: #303b55;
+}
+#grid text {
+  fill: #b7c3dc;
+  font: 14px var(--mono);
+}
+#play {
+  background: #2a3450;
+  min-width: 78px;
+}
+#time {
+  font: 0.875rem var(--mono);
+}
+input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--purple);
+  cursor: pointer;
+  margin: 0;
+}
+#tick {
+  flex: 1;
+  accent-color: #b0a4ff;
+}
+#strength {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 4px;
+  border-radius: 0.7rem;
+}
+#strength button {
+  flex: 1;
+  padding: 0.38rem;
+}
+#strength [aria-pressed='true'] {
+  background: var(--purple);
+  color: #fff;
+}
+#scopeNote {
+  font-size: 0.9rem;
+  margin: 0.75rem 0 0;
+}
+.control {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 1fr 108px;
+  gap: 14px;
+  margin: 0.9rem 0;
+}
+.control label,
+.outputName {
+  min-width: 0;
+  font: 0.94rem var(--mono);
+  overflow-wrap: anywhere;
+}
+.control input[type='number'] {
+  width: 100%;
+  border-radius: 0.45rem;
+  border: 1px solid var(--edge);
+  background: #fafbff;
+  padding: 0.5rem 0.1rem 0.5rem 0.45rem;
+  font: 0.92rem var(--mono);
+}
+small {
+  font-size: 0.875rem;
+  color: var(--sub);
+}
+#result {
+  margin-top: 1rem;
+}
+.card {
+  background: #f1efff;
+  border-radius: 12px;
+  margin: 0.6rem 0 1rem;
+  padding: 1rem;
+  color: #342c85;
+}
+.value {
+  font: 600 1.55rem var(--mono);
+}
+.bits {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+.bits span {
+  flex: 1;
+  text-align: center;
+  border-radius: 0.3rem;
+  background: #fff;
+  font-family: var(--mono);
+  padding: 0.25rem;
+}
+.bits .on {
+  background: var(--purple);
+  color: #fff;
+}
+#status {
+  color: #007453;
+}
+#status.bad {
+  color: #a33122;
+}
+.view pre,
+dialog pre {
+  margin: 1rem 0;
+  padding: 0.95rem;
+  background: #f5f7fc;
+  border-radius: 0.65rem;
+  font: 0.9rem/1.65 var(--mono);
+  overflow: auto;
+}
+.view .err {
+  background: #fff1ed;
+  color: #a02a1a;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#warning {
+  color: #944009;
+  overflow-wrap: anywhere;
+}
+#pc {
+  margin: 1rem auto;
+}
+#event {
+  padding: 0.85rem;
+  color: #fff;
+  background: #161f38;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 0.95rem/1.7 var(--mono);
+}
+#ir b {
+  color: var(--purple);
+  background: #e3defe;
+}
+.entry {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+footer {
+  color: var(--sub);
+  font-size: 0.88rem;
+  margin: 0.65rem 0;
+}
+dialog {
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  width: min(94%, 630px);
+  padding: 1.5rem;
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: #141b3866;
+}
+@media (max-width: 1100px) {
+  .wrap {
+    width: 95%;
+  }
+  .tools {
+    gap: 0;
+  }
+  .bar,
+  .foot {
+    padding-inline: 0.75rem;
+  }
+  .tabs {
+    gap: 0.6rem;
+  }
+  #example {
+    width: 195px;
+  }
+  .intro {
+    flex-wrap: wrap;
+  }
+  .workspace {
+    gap: 12px;
+  }
+  #code,
+  #paint,
+  #lines {
+    font-size: 0.92rem;
+  }
+  .view {
+    padding: 0.9rem;
+  }
+}
+@media (max-width: 850px) {
+  .workspace {
+    display: flex;
+    flex-direction: column;
+  }
+  .panel {
+    height: auto;
+  }
+  .left {
+    min-height: 440px;
+    height: 56dvh;
+  }
+  .view {
+    min-height: 265px;
+    max-height: 610px;
+  }
+  #graph {
+    max-height: 260px;
+  }
+  .intro {
+    margin: 1.35rem 0 1rem;
+    gap: 1.1rem;
+  }
+  .selectbar {
+    width: 100%;
+  }
+  #example {
+    width: 0;
+    flex: 1;
+  }
+  header > .row {
+    min-height: 62px;
+  }
+  .brand span,
+  kbd {
+    display: none;
+  }
+  .brand {
+    font-size: 1.45rem;
+    gap: 0.34rem;
+  }
+  .brand svg {
+    width: 29px;
+  }
+  .menu {
+    gap: 0;
+  }
+  header nav.row {
+    gap: 0.2rem;
+  }
+  nav button,
+  nav a,
+  .tools button,
+  .tabs button {
+    font-size: 0.875rem;
+    padding: 0.5rem 0.44rem;
+  }
+  .view {
+    padding: 0.85rem;
+  }
+  .foot,
+  .bar {
+    padding-inline: 0.75rem;
+  }
+  .control {
+    grid-template-columns: 1fr 1fr 92px;
+    gap: 0.5rem;
+  }
+  #lines {
+    min-width: 30px;
+    padding-inline: 0.4rem;
+  }
+  #code,
+  #paint {
+    padding-inline: 0.5rem;
+  }
+  #code,
+  #lines,
+  #paint {
+    font-size: 0.875rem;
+  }
+  .chart,
+  .lesson {
+    padding: 0.9rem;
+  }
+  .legend span {
+    font-size: 0.9rem;
+    gap: 0.35rem;
+  }
+  .legend b {
+    font-size: 1.2rem;
+  }
+  footer {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 505px) {
+  .brand {
+    font-size: 1.3rem;
+  }
+  header nav a:not(#zip) {
+    display: none;
+  }
+  .bar {
+    gap: 0.25rem;
+  }
+  #sub {
+    font-size: 0.92rem;
+  }
+  .tools button {
+    padding: 0.52rem 0.32rem;
+  }
+  #name {
+    font-size: 0.87rem;
+  }
+  .lesson p {
+    font-size: 0.9rem;
+  }
+  .left {
+    min-height: 480px;
+  }
+  .tabs {
+    justify-content: space-between;
+  }
+  .row.foot {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .value {
+    font-size: 1.2rem;
+  }
+  .legend span:before {
+    width: 11px;
+  }
+}
+@media (max-width: 370px) {
+  .brand svg,
+  #name {
+    display: none;
+  }
+  .tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .tabs button {
+    padding-inline: 2px;
+  }
+  .view {
+    padding: 0.66rem;
+  }
+}
+@media (forced-colors: active) {
+  #paint {
+    display: none;
+  }
+  #code {
+    color: CanvasText;
+  }
+}
+@media (min-width: 851px) {
+  #scope {
+    padding-block: 0.8rem;
+  }
+  #scopeNote {
+    margin-bottom: 0;
+  }
+  #graph {
+    max-height: clamp(165px, calc(100dvh - 707px), 250px);
+  }
+}
+</style></head>
+<body>
+<header><div class="wrap row spread">
+<div class="brand row"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5847df"/><path d="M9 26V10h12a5 5 0 0 1 0 10h-5l10 7" stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="9" cy="26" r="2.6" fill="#60f2ce"/></svg>Rai<span>0.3 beta</span></div>
+<nav class="row"><button id="lang" lang="bn">বাংলা</button><button id="guide">Guide</button><a href="https://github.com/raitulh/rai" target="_blank" rel="noopener">GitHub</a><a class="outline" id="zip" href="https://github.com/raitulh/rai/archive/refs/heads/main.zip">Download ZIP</a></nav>
+</div></header>
+<main class="wrap">
+<div class="intro row spread"><div><h1 id="headline">Smooth a signal in two lines.</h1><p id="sub">Compare raw readings with your filter, then take the C99 code with you.</p></div>
+<div class="row selectbar"><select aria-label="Example program" id="example"></select><button id="run" class="primary"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1L15 8L3 15Z"/></svg>Run <kbd>Ctrl ↵</kbd></button></div></div>
+<div class="workspace">
+<section class="panel left">
+<div class="bar row spread"><strong class="mono" id="name"></strong><div class="row tools"><button id="open">Open</button><input type="file" accept=".rai,text/plain" hidden id="file"><button id="fmt">Format</button><button id="save">Save</button><button id="restore">Restore</button></div></div>
+<div id="editor"><pre id="lines" aria-hidden="true"></pre><div class="layer"><pre id="paint" aria-hidden="true"></pre><textarea id="code" spellcheck="false" wrap="off" aria-label="Rai code" autocomplete="off" autocorrect="off" autocapitalize="off" maxlength="192000"></textarea></div></div>
+<div class="lesson"><h2 id="lessonTitle"></h2><p id="hint"></p><button id="next"></button></div>
+<div class="foot row spread"><span id="pos"></span><span id="count"></span></div>
+</section>
+<section class="panel right">
+<div class="bar row tabs"><button data-view="scope">Signal lab</button><button data-view="output">Output</button><button data-view="debug">Debugger</button><button data-view="cview">C99</button></div>
+<div id="scope" class="view">
+<div class="row spread"><select id="wave" aria-label="Signal shape"><option value="steps">Noisy steps</option><option value="sine">Sine wave</option><option value="pulse">Short pulses</option></select><button id="csv">Save CSV</button></div>
+<div class="chart">
+<div class="row spread legend"><span>Input <b id="raw"></b></span><span>Filtered <b id="clean"></b></span></div>
+<svg id="graph" viewBox="0 0 525 208" role="img" aria-label="Input and filtered signal over 64 samples">
+<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#55f1c3" stop-opacity=".23"/><stop offset="1" stop-color="#55f1c3" stop-opacity="0"/></linearGradient></defs>
+<g id="grid"></g><path id="area" fill="url(#wash)"/><path id="unfiltered" fill="none" stroke="#ffb575" stroke-width="2.3"/><path id="smoothed" fill="none" stroke="#56ebc7" stroke-width="3.7"/><path id="cursor" stroke="#bcc3da" stroke-dasharray="4 4"/><circle id="dot1" r="4.5" fill="#ffb575"/><circle id="dot2" r="5" fill="#56ebc7"/></svg>
+<div class="row"><button id="play">Play</button><input aria-label="Sample number" type="range" id="tick" value="64" min="1" max="64"><span id="time"></span></div>
+</div>
+<div id="strength" class="row"><button data-n="2">Light</button><button data-n="4">Medium</button><button data-n="8">Strong</button></div>
+<p id="scopeNote">Orange shows 64 synthetic samples. Green shows your code running on those samples. The Output tab keeps a separate state.</p>
+</div>
+<div id="output" class="view" hidden>
+<div class="row spread"><h2 id="inlabel">Inputs</h2><button id="restart">Reset tick</button></div>
+<div id="inputs"></div><div id="result" aria-live="polite"></div><div id="warning"></div>
+</div>
+<div id="debug" class="view" hidden>
+<div class="row spread"><h2>Execution trace</h2><div class="row"><button id="back">Back</button><button class="outline" id="step">Step</button></div></div>
+<input type="range" aria-label="Operation index" id="pc" min="1" max="1" value="1">
+<div id="event"></div><pre id="ir"></pre>
+</div>
+<div id="cview" class="view" hidden><div class="row spread"><h2>Generated C99</h2><button class="outline" id="saveC">Save .c</button></div><pre id="csource"></pre></div>
+<div class="foot row spread"><strong id="status" role="status"></strong><span id="stats"></span></div>
+</section>
+</div>
+<footer class="row spread"><span id="bottom">Runs locally in your browser · No hardware connected</span><a href="https://github.com/raitulh/rai/blob/main/docs/language.md" target="_blank" rel="noopener">Language reference</a></footer>
+</main>
+<dialog id="help"><div class="row spread"><h2>Rai quick guide</h2><button id="close" class="outline">Close</button></div>
+<p>Choose an example or Blank program. Type <code>print 6 * 7</code> and click Run. A tick uses one set of readings. Every example runs a first tick when opened.</p>
+<pre>input sample = 80
+track level = sample over 4</pre>
+<p>With 80 at each tick, Output starts at 20. Press Run twice to reach 35 and 46. Enter 0, then Run, to see 34. The filter saves rounding remainders between ticks. Editing source resets state.</p>
+<p lang="bn">বাংলা বোতাম চাপো। নতুন প্রোগ্রামে <code>দেখাও ৬ * ৭</code> লিখে Run চাপলে ফল হবে ৪২। উদাহরণ খুললে প্রথম ধাপ নিজে থেকেই চলে।</p>
+<pre>ইনপুট মান = ৮০
+মসৃণ ফল = মান ধাপে ৪</pre>
+<p>Use Debugger to inspect up to 2,048 recorded operations. Use Format for indentation. Save your draft before closing this tab. Open reads a local UTF-8 file into Blank program.</p>
+<p><code>every 10ms</code> sets a logical period. The robot example computes simulated duty only. Base units are mm, us, mV, deg and pct. Values in input boxes use those units.</p>
+<p>Run <code>node rai.js demo</code> in the source folder with Node 20+. The C99 tab exports a kernel for review. This beta has no physical board certification.</p>
+</dialog>
+<script>const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.3.0-beta.1"};
+mods["./parser"] = (module,require)=>{
+'use strict';
+class RaiError extends Error {
+  constructor(at, msg) {
+    super(msg);
+    this.name = 'RaiError';
+    this.line = at.line;
+    this.column = at.column;
+  }
+  report(s) {
+    return (
+      'Line ' +
+      this.line +
+      ', column ' +
+      this.column +
+      ' · ' +
+      this.message +
+      '\n' +
+      s.split(/\r\n?|\n/)[this.line - 1] +
+      '\n' +
+      ' '.repeat(this.column - 1) +
+      '^'
+    );
+  }
+}
+function fail(at, m) {
+  throw new RaiError(at, m);
+}
+const aliases = new Map(
+  Object.entries({
+    print: 'show',
+    ইনপুট: 'input',
+    আউটপুট: 'output',
+    স্মৃতি: 'state',
+    মসৃণ: 'track',
+    ধাপে: 'over',
+    ধরি: 'let',
+    বদলাও: 'set',
+    দেখাও: 'show',
+    ধাপ: 'trace',
+    প্রতি: 'every',
+    যদি: 'if',
+    নাহলে: 'else',
+    বার: 'repeat',
+    হিসেবে: 'as',
+    ফাংশন: 'fn',
+    যাচাই: 'check',
+    সত্য: 'true',
+    মিথ্যা: 'false',
+    এবং: 'and',
+    অথবা: 'or',
+    না: 'not',
+  }).map(([a, b]) => [a.normalize('NFC'), b]),
+);
+const keys = new Set(aliases.values());
+const units = new Map(
+  Object.entries({
+    mm: ['mm', 1],
+    cm: ['mm', 10],
+    m: ['mm', 1000],
+    us: ['us', 1],
+    ms: ['us', 1000],
+    s: ['us', 1000000],
+    mV: ['mV', 1],
+    V: ['mV', 1000],
+    deg: ['deg', 1],
+    pct: ['pct', 1],
+  }),
+);
+function lex(src) {
+  if (typeof src !== 'string') throw new TypeError('Source must be a string');
+  if (src.length > 192000) fail({ line: 1, column: 1 }, 'Source exceeds 192,000 characters.');
+  const pattern =
+    /#[^\r\n]*|\r\n?|\n|[^\S\r\n]+|[0-9০-৯]+(?:\.[0-9০-৯]+)?(?:[a-zA-Z]+)?|[\p{L}_][\p{L}\p{M}\p{N}_]*|=>|==|!=|>=|<=|[-+*/%(),{}[\]:=<>;]|./guy;
+  let line = 1,
+    base = 0;
+  const out = [];
+  for (const m of src.matchAll(pattern)) {
+    let raw = m[0],
+      k = raw,
+      t = 'op',
+      at = { line, column: m.index - base + 1, start: m.index, end: m.index + raw.length };
+    if (/[\u202a-\u202e\u2066-\u2069]/.test(raw)) fail(at, 'Remove bidirectional controls.');
+    if (/^[\r\n]/.test(raw)) {
+      k = '\n';
+      t = 'line';
+      base = at.end;
+      line++;
+    } else if (/^\s/.test(raw)) continue;
+    else if (raw[0] === '#') t = 'comment';
+    else if (/^[0-9০-৯]/.test(raw)) {
+      const s = raw.replace(/[০-৯]/g, (d) => d.charCodeAt(0) - 0x9e6),
+        u = s.match(/[a-zA-Z]+$/)?.[0] || '';
+      if (u && !units.has(u))
+        fail(at, 'Unknown unit ' + u + '. Try cm, mm, ms, us, V, mV, pct or deg.');
+      const [dim, scale] = units.get(u) || ['', 1];
+      let n = Number(s.slice(0, s.length - u.length)) * scale;
+      if (dim && !Number.isInteger(n)) {
+        if (Math.abs(n - Math.round(n)) > 1e-8) fail(at, 'Use a whole number of ' + dim + '.');
+        n = Math.round(n);
+      }
+      if (!Number.isFinite(n)) fail(at, 'Number is too large.');
+      Object.assign(at, { num: n, dim, real: s.includes('.') && !dim });
+      t = k = 'numlit';
+    } else if (/^[\p{L}_]/u.test(raw)) {
+      k = raw.normalize('NFC');
+      k = aliases.get(k) || k;
+      t = keys.has(k) ? 'key' : 'name';
+    } else if (!'-+*/%(),{}[]:=<>;!'.includes(raw[0]) || raw === '!')
+      fail(at, 'Unexpected character ' + JSON.stringify(raw) + '.');
+    out.push({ ...at, t, k, raw });
+  }
+  out.push({
+    line,
+    column: src.length - base + 1,
+    t: 'end',
+    k: null,
+    raw: '',
+    start: src.length,
+    end: src.length,
+  });
+  return out;
+}
+const precedence = new Map(
+  [['or'], ['and'], ['==', '!='], ['>', '<', '>=', '<='], ['+', '-'], ['*', '/', '%']].flatMap(
+    (a, i) => a.map((x) => [x, i + 1]),
+  ),
+);
+function parse(src) {
+  const ts = lex(src).filter((t) => t.t !== 'comment');
+  let pos = 0,
+    depth = 0;
+  const here = () => ts[pos],
+    key = () => here().k,
+    take = () => ts[pos++],
+    eat = (k) => key() === k && take();
+  function expect(k) {
+    return eat(k) || fail(here(), 'Expected “' + k + '”.');
+  }
+  function name() {
+    return here().t === 'name' ? take().k : fail(here(), 'Expected a name.');
+  }
+  function enter() {
+    if (++depth > 90) fail(here(), 'Too much nesting.');
+  }
+  function lines() {
+    while (eat('\n')) {}
+  }
+  function list(end, read) {
+    const arr = [];
+    lines();
+    if (eat(end)) return arr;
+    do {
+      lines();
+      arr.push(read());
+      lines();
+    } while (eat(','));
+    expect(end);
+    return arr;
+  }
+  function atom() {
+    const at = here(),
+      op = key();
+    if (at.t === 'numlit' || op === 'true' || op === 'false') {
+      take();
+      return {
+        kind: 'num',
+        at,
+        value: at.num ?? Number(op === 'true'),
+        real: at.real,
+        dim: at.dim || '',
+      };
+    }
+    if (eat('-') || eat('not')) return { kind: 'unary', at, op, x: expr(7) };
+    if (eat('(')) {
+      const a = expr();
+      expect(')');
+      return a;
+    }
+    if (eat('[')) return { kind: 'array', at, args: list(']', expr) };
+    const id = name();
+    if (eat('(')) return { kind: 'call', id, at, args: list(')', expr) };
+    return { kind: 'ref', id, at };
+  }
+  function expr(min = 1) {
+    enter();
+    let a = atom();
+    while (precedence.get(key()) >= min) {
+      const at = take();
+      a = { kind: 'binary', op: at.k, at, a, b: expr(precedence.get(at.k) + 1) };
+    }
+    depth--;
+    return a;
+  }
+  function block() {
+    lines();
+    expect('{');
+    enter();
+    const body = sequence();
+    expect('}');
+    depth--;
+    return body;
+  }
+  function stmt() {
+    const at = here(),
+      kind = key();
+    if (eat('track')) {
+      const id = name();
+      expect('=');
+      const x = expr();
+      expect('over');
+      const n = here();
+      if (n.t !== 'numlit' || n.real || n.dim || n.num < 1 || n.num > 1024)
+        fail(n, 'Use a smoothing window from 1 to 1024.');
+      take();
+      return { kind, id, at, x, n: n.num };
+    }
+    if (eat('every')) {
+      const t = here();
+      if (t.dim !== 'us' || t.num < 1 || t.num > 2147483647)
+        fail(t, 'Choose a positive interval such as 10ms.');
+      take();
+      return { kind, at, us: t.num, body: block() };
+    }
+    if (at.t === 'name' && ts[pos + 1].k === '=') {
+      const id = name();
+      take();
+      return { kind: 'assign', at, id, x: expr() };
+    }
+    if (eat('input') || eat('output') || eat('state') || eat('let') || eat('set')) {
+      const id = name(),
+        type = kind !== 'set' && eat(':') ? name() : null;
+      expect('=');
+      return { kind, at, id, type, x: expr() };
+    }
+    if (eat('trace') || eat('show') || eat('check')) {
+      const start = here().start,
+        x = expr();
+      return { kind, at, x, label: kind === 'show' ? '' : src.slice(start, ts[pos - 1].end) };
+    }
+    if (eat('if')) {
+      const x = expr(),
+        yes = block(),
+        saved = pos;
+      lines();
+      let no = [];
+      if (eat('else')) no = block();
+      else pos = saved;
+      return { kind, at, x, yes, no };
+    }
+    if (eat('repeat')) {
+      const x = expr(),
+        id = eat('as') ? name() : null;
+      return { kind, at, x, id, body: block() };
+    }
+    if (eat('fn')) {
+      const id = name();
+      expect('(');
+      const params = list(')', name);
+      if (new Set(params).size !== params.length) fail(at, 'Use distinct parameters.');
+      expect('=>');
+      return { kind, at, id, params, x: expr() };
+    }
+    fail(at, 'Try print 6 * 7 or input sample = 80.');
+  }
+  function sequence() {
+    const list = [];
+    while (key() !== null && key() !== '}') {
+      if (eat('\n') || eat(';')) continue;
+      list.push(stmt());
+      if (!['\n', ';', null, '}'].includes(key())) fail(here(), 'Start another line here.');
+    }
+    return list;
+  }
+  const body = sequence();
+  if (key() !== null) fail(here(), 'Extra closing brace.');
+  return body;
+}
+// A conservative formatter preserves line boundaries, punctuation, comments and spelling.
+function format(s) {
+  parse(s);
+  let indent = 0,
+    buf = [],
+    line = [];
+  function flush() {
+    if (!line.length) return;
+    const pad = Math.max(0, indent - (line[0].k === '}' || line[0].k === ']' ? 1 : 0));
+    let str = '',
+      prev = '',
+      unary = false;
+    for (const [index, t] of line.entries()) {
+      const k = t.k;
+      const minus =
+        k === '-' &&
+        (precedence.has(prev) ||
+          ['', '=', '(', '[', ',', '=>', 'show', 'trace', 'check', 'not', 'if'].includes(prev));
+      const space =
+        str &&
+        ![')', ']', ',', ':', ';'].includes(k) &&
+        !['(', '['].includes(prev) &&
+        !unary &&
+        !(k === '(' && line[index - 1]?.t === 'name');
+      str += (space ? ' ' : '') + t.raw.trimEnd();
+      if (['{', '['].includes(k)) indent++;
+      if (['}', ']'].includes(k)) indent--;
+      prev = k;
+      unary = minus;
+    }
+    buf.push('    '.repeat(pad) + str);
+    line = [];
+  }
+  for (const t of lex(s)) {
+    if (t.t === 'end' || t.t === 'line') flush();
+    else line.push(t);
+  }
+  const out = buf.join('\n') + '\n';
+  const sig = (x) =>
+    lex(x)
+      .filter((t) => !['line', 'comment'].includes(t.t))
+      .map((t) => t.raw);
+  if (JSON.stringify(sig(s)) !== JSON.stringify(sig(out)))
+    throw Error('Formatting changed tokens.');
+  parse(out);
+  return out;
+}
+module.exports = { lex, parse, format, RaiError, fail, units };
+
+};
+mods["./math"] = (module,require)=>{
+'use strict';
+const { fail } = require('./parser');
+const ranges = new Map(
+  Object.entries({
+    u8: [0, 255],
+    i8: [-128, 127],
+    u16: [0, 65535],
+    i16: [-32768, 32767],
+    i32: [-2147483648, 2147483647],
+    q16: [-2147483648, 2147483647],
+    f32: [-3.4028234663852886e38, 3.4028234663852886e38],
+  }),
+);
+const promoted = (t) => (['f32', 'q16'].includes(t) ? t : 'i32');
+function fit(v, t, at) {
+  const [lo, hi] = ranges.get(t);
+  if (!Number.isFinite(v) || v < lo || v > hi || (t !== 'f32' && !Number.isInteger(v)))
+    fail(at, 'Value ' + v + ' does not fit ' + t + '.');
+  return v || 0;
+}
+function encode(v, t, at) {
+  if (!Number.isFinite(v)) fail(at, 'Expected a finite numeric value.');
+  return fit(t === 'q16' ? Math.trunc(v * 65536) : t === 'f32' ? Math.fround(v) : v, t, at);
+}
+const decode = (v, t) => (t === 'q16' ? v / 65536 : v);
+function math(op, a, b, c, t, src, at) {
+  let v;
+  switch (op) {
+    case '+':
+      v = a + b;
+      break;
+    case '-':
+      v = a - b;
+      break;
+    case '*':
+      v = t === 'q16' ? Number((BigInt(a) * BigInt(b)) / 65536n) : a * b;
+      break;
+    case '/':
+    case '%':
+      if (!b) fail(at, 'Cannot divide by zero.');
+      v =
+        op === '%'
+          ? a % b
+          : t === 'q16'
+            ? Number((BigInt(a) * 65536n) / BigInt(b))
+            : t === 'f32'
+              ? a / b
+              : Math.trunc(a / b);
+      break;
+    case 'neg':
+      v = -a;
+      break;
+    case 'not':
+      return +!a;
+    case 'bool':
+      return +!!a;
+    case '<':
+      return +(a < b);
+    case '<=':
+      return +(a <= b);
+    case '>':
+      return +(a > b);
+    case '>=':
+      return +(a >= b);
+    case '==':
+      return +(a === b);
+    case '!=':
+      return +(a !== b);
+    case 'cast': {
+      const n = decode(a, src);
+      return encode(t === 'i32' ? Math.trunc(n) : n, t, at);
+    }
+    case 'raw':
+      v = a;
+      break;
+    case 'sat8':
+      v = Math.max(0, Math.min(a, 255));
+      break;
+    case 'sat_i8':
+      v = Math.max(-128, Math.min(a, 127));
+      break;
+    case 'relu':
+      v = Math.max(0, a);
+      break;
+    case 'mac8':
+      v = a + fit(b, 'i8', at) * fit(c, 'i8', at);
+      break;
+    case 'band':
+    case 'bor':
+    case 'bxor':
+      fit(a, 'u16', at);
+      fit(b, 'u16', at);
+      v = op === 'band' ? a & b : op === 'bor' ? a | b : a ^ b;
+      break;
+    case 'shl':
+    case 'shr':
+      fit(a, 'u16', at);
+      if (b < 0 || b > 15) fail(at, 'Shift by 0 to 15 bits.');
+      v = op === 'shl' ? (a << b) & 65535 : a >>> b;
+      break;
+    default:
+      throw Error('Unsupported operation ' + op);
+  }
+  return fit(t === 'f32' ? Math.fround(v) : v, t, at);
+}
+module.exports = { ranges, promoted, fit, encode, decode, math };
+
+};
+mods["./compiler"] = (module,require)=>{
+'use strict';
+const { parse, fail } = require('./parser');
+const { ranges, promoted, fit, encode, decode, math } = require('./math');
+const arity = new Map(
+  Object.entries({
+    f32: 1,
+    q16: 1,
+    i32: 1,
+    raw: 1,
+    mac8: 3,
+    sat_i8: 1,
+    sat8: 1,
+    band: 2,
+    bor: 2,
+    bxor: 2,
+    shl: 2,
+    shr: 2,
+    dot8: 2,
+    matmul: 2,
+    relu: 1,
+    at: 2,
+    len: 1,
+    argmax: 1,
+    sum: 1,
+  }),
+);
+function similar(x, y) {
+  if (x === y) return false;
+  if (x.toLowerCase() === y.toLowerCase()) return true;
+  if (Math.min(x.length, y.length) < 3 || Math.abs(x.length - y.length) > 1) return false;
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  if (x.length === y.length)
+    return (
+      x.slice(i + 1) === y.slice(i + 1) ||
+      (x[i] === y[i + 1] && x[i + 1] === y[i] && x.slice(i + 2) === y.slice(i + 2))
+    );
+  return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1);
+}
+function compile(src, options = {}) {
+  const ast = parse(src),
+    inputs = [],
+    states = [],
+    outputs = [],
+    ops = [],
+    warnings = [],
+    functions = new Map();
+  let regs = 0,
+    depth = 0,
+    budget = 50000,
+    periodUs = 0,
+    conditional = 0;
+  const scalar = (r, at) => {
+    if (r.shape) fail(at, 'Select a lane with at(vector, index) or use a reduction.');
+    return r;
+  };
+  const integer = (r, at) => {
+    scalar(r, at);
+    if (r.type !== 'i32' || r.dim) fail(at, 'An integer without units is required.');
+    return r;
+  };
+  function alloc(at, type = 'i32', dim = '', shape = null) {
+    const count = shape ? shape.reduce((a, b) => a * b, 1) : 1;
+    if (count > 4096 || regs + count > 32768) fail(at, 'Register or tensor limit exceeded.');
+    const r = { i: regs, type, dim, ...(shape ? { shape, count } : {}) };
+    regs += count;
+    return r;
+  }
+  function emit(at, op, to, args = [], more = {}) {
+    if (ops.length >= 8192) fail(at, 'More than 8,192 instructions.');
+    const row = { op, line: at.line, column: at.column, to, args, ...more };
+    ops.push(row);
+    return row;
+  }
+  function literal(at, n, t = 'i32', dim = '') {
+    const r = alloc(at, t, dim);
+    r.value = fit(n, t, at);
+    emit(at, 'lit', r, [], { value: r.value });
+    return r;
+  }
+  function compute(at, op, args, type = 'i32', dim = '') {
+    const r = alloc(at, type, dim);
+    if (args.every((x) => x.value !== undefined) && !conditional)
+      r.value = math(op, args[0]?.value, args[1]?.value, args[2]?.value, type, args[0].type, at);
+    emit(at, op, r, args);
+    return r;
+  }
+  function same(at, a, b) {
+    scalar(a, at);
+    scalar(b, at);
+    if (a.type !== b.type)
+      fail(at, 'Mixed numeric types. Convert explicitly using f32(), q16() or i32().');
+    if (a.dim !== b.dim)
+      fail(at, 'Incompatible units ' + (a.dim || 'scalar') + ' and ' + (b.dim || 'scalar') + '.');
+  }
+  function assign(at, r, x, t) {
+    same(at, r, x);
+    if (x.value !== undefined) fit(x.value, t, at);
+    emit(at, 'store', r, [x], { width: t });
+  }
+  function evaluate(n, env) {
+    if (++depth > 128 || --budget < 0) fail(n.at, 'Expression too complex.');
+    const r = lower(n, env);
+    depth--;
+    return r;
+  }
+  function lower(n, env) {
+    const { at, kind, id, op } = n,
+      ev = (x) => evaluate(x, env),
+      read = (x) => scalar(ev(x), x.at);
+    if (kind === 'num' || (kind === 'unary' && op === '-' && n.x.kind === 'num')) {
+      const l = kind === 'num' ? n : n.x,
+        v = kind === 'num' ? l.value : -l.value;
+      return literal(at, l.real ? Math.fround(v) : v, l.real ? 'f32' : 'i32', l.dim);
+    }
+    if (kind === 'ref') {
+      if (!env.has(id)) {
+        const hint = [...env.keys()].find((k) => similar(k, id));
+        fail(
+          at,
+          'Unknown name “' +
+            id +
+            '”. ' +
+            (hint ? 'Did you mean “' + hint + '”?' : 'Define it first.'),
+        );
+      }
+      return env.get(id).r;
+    }
+    if (kind === 'unary') {
+      const x = read(n.x);
+      return op === '-' ? compute(at, 'neg', [x], x.type, x.dim) : compute(at, 'not', [x]);
+    }
+    if (kind === 'binary') {
+      const a = read(n.a);
+      if (op === 'and' || op === 'or') {
+        const r = compute(at, 'bool', [a]);
+        delete r.value;
+        const jump = emit(at, op === 'and' ? 'jz' : 'jnz', null, [r]);
+        conditional++;
+        const b = read(n.b);
+        conditional--;
+        emit(at, 'bool', r, [b]);
+        jump.target = ops.length;
+        return r;
+      }
+      const b = read(n.b);
+      if (op === '*' || op === '/') {
+        if (a.type !== b.type) fail(at, 'Mixed types. Use explicit numeric conversion.');
+        if ((op === '*' && a.dim && b.dim) || (op === '/' && b.dim && a.dim !== b.dim))
+          fail(at, 'Unsupported combination of physical units.');
+        return compute(at, op, [a, b], a.type, op === '*' ? a.dim || b.dim : b.dim ? '' : a.dim);
+      }
+      same(at, a, b);
+      if (op === '%' && a.type !== 'i32') fail(at, 'Remainder needs integers.');
+      return ['+', '-', '%'].includes(op)
+        ? compute(at, op, [a, b], a.type, a.dim)
+        : compute(at, op, [a, b]);
+    }
+    if (kind === 'array') {
+      const matrix = n.args[0]?.kind === 'array',
+        rows = matrix ? n.args : [n],
+        cols = rows[0]?.args.length;
+      if (
+        !cols ||
+        rows.some((row) => row.kind !== 'array' || row.args.length !== cols) ||
+        rows.length * cols > 4096
+      )
+        fail(at, 'Use a rectangular tensor with 1 to 4096 lanes.');
+      const shape = matrix ? [rows.length, cols] : [cols],
+        flat = rows.flatMap((row) => row.args);
+      const r = alloc(at, 'i32', '', shape);
+      if (
+        flat.every(
+          (x) =>
+            (x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num')) &&
+            !(x.kind === 'num' ? x : x.x).dim &&
+            !(x.kind === 'num' ? x : x.x).real,
+        )
+      ) {
+        const values = flat.map((x) => fit(x.kind === 'num' ? x.value : -x.x.value, 'i32', x.at));
+        emit(at, 'data', r, [], { values });
+      } else
+        emit(
+          at,
+          'pack',
+          r,
+          flat.map((x) => integer(ev(x), x.at)),
+        );
+      return r;
+    }
+    const fn = functions.get(id),
+      expected = fn?.params.length ?? arity.get(id);
+    if (expected === undefined) fail(at, 'Unknown function ' + id + '.');
+    if (n.args.length !== expected) fail(at, id + ' expects ' + expected + ' argument(s).');
+    const args = n.args.map(ev),
+      [a, b] = args;
+    if (fn) return evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+    if (['i32', 'q16', 'f32', 'raw'].includes(id)) {
+      scalar(a, at);
+      if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
+      return compute(at, id === 'raw' ? 'raw' : 'cast', args, id === 'raw' ? a.type : id);
+    }
+    if (['matmul', 'dot8'].includes(id)) {
+      if (!a.shape || !b.shape || a.shape.at(-1) !== b.shape[0])
+        fail(at, 'Tensor shapes must align.');
+      const m = a.shape.length === 1 ? 1 : a.shape[0],
+        k = b.shape[0],
+        cols = b.shape[1] || 1;
+      if (id === 'dot8' && (a.shape.length !== 1 || b.shape.length !== 1))
+        fail(at, 'dot8 needs two vectors.');
+      const outShape = a.shape.slice(0, -1).concat(b.shape.slice(1));
+      const r = alloc(at, 'i32', '', outShape.length ? outShape : null);
+      emit(at, 'matmul', r, args, { m, k, cols, cost: m * k * cols });
+      return r;
+    }
+    if (['at', 'len', 'sum', 'argmax'].includes(id) || (id === 'relu' && a.shape)) {
+      if (!a.shape) fail(at, 'Expected a vector or matrix.');
+      if (id === 'len') return literal(at, a.count);
+      if (id === 'at') {
+        integer(b, at);
+        if (b.value !== undefined && (b.value < 0 || b.value >= a.count))
+          fail(at, 'Lane index outside tensor.');
+      }
+      const r = alloc(at, 'i32', '', id === 'relu' ? a.shape : null);
+      emit(at, id, r, args, { cost: id === 'at' ? 1 : a.count });
+      return r;
+    }
+    args.forEach((x) => integer(x, at));
+    return compute(at, id, args);
+  }
+  function block(body, env, top = false) {
+    for (const n of body) {
+      const { at, id } = n,
+        read = (x) => scalar(evaluate(x, env), x.at),
+        exists = () => env.has(id) || arity.has(id) || functions.has(id);
+      const kind = n.kind === 'assign' ? (env.has(id) ? 'set' : 'let') : n.kind;
+      if (kind === 'every') {
+        if (!top || periodUs || body.at(-1) !== n)
+          fail(at, 'Use one final every block at the top level.');
+        periodUs = n.us;
+        block(n.body, env, true);
+        continue;
+      }
+      if (['input', 'output', 'state', 'let', 'fn', 'track'].includes(kind)) {
+        if (!top && kind !== 'let')
+          fail(at, 'Declare ports, state and functions at the top level.');
+        if (exists()) fail(at, id + ' is already defined.');
+        if (n.kind === 'assign') {
+          const near = [...env.keys()].find((k) => similar(k, id));
+          if (near) {
+            const message =
+              'New name “' +
+              id +
+              '” resembles “' +
+              near +
+              '”. Use let for a new name or set for an update.';
+            if (options.strict) fail(at, message);
+            warnings.push({ line: at.line, column: at.column, message });
+          }
+        }
+        if (kind === 'fn') {
+          const stack = [n.x];
+          while (stack.length) {
+            const e = stack.pop();
+            if (e.kind === 'ref' && !n.params.includes(e.id))
+              fail(e.at, 'Use only declared function arguments.');
+            if (
+              e.kind === 'call' &&
+              (functions.get(e.id)?.params.length ?? arity.get(e.id)) !== e.args.length
+            )
+              fail(e.at, 'Unknown, recursive or invalid function call.');
+            if (e.args) stack.push(...e.args);
+            if (e.a) stack.push(e.a, e.b);
+            if (e.x) stack.push(e.x);
+          }
+          functions.set(id, n);
+          continue;
+        }
+        if (kind === 'input' || kind === 'state') {
+          let v = n.x,
+            sgn = 1;
+          if (v.kind === 'unary' && v.op === '-') {
+            v = v.x;
+            sgn = -1;
+          }
+          if (v.kind !== 'num') fail(at, 'Defaults must be numeric literals.');
+          const type = n.type || (v.real ? 'f32' : 'i32');
+          if (!ranges.has(type)) fail(at, 'Unknown type ' + type + '.');
+          if (v.dim && promoted(type) !== 'i32') fail(at, 'Units use integer base values.');
+          const value = encode(sgn * v.value, type, at),
+            r = alloc(at, promoted(type), v.dim);
+          const ports = kind === 'input' ? inputs : states;
+          emit(at, kind === 'input' ? 'read' : 'load', r, [], { index: ports.length });
+          ports.push({ name: id, type, dim: v.dim, r, value, line: at.line });
+          env.set(id, { r, type, ro: kind === 'input' });
+          continue;
+        }
+        const v = evaluate(n.x, env);
+        if (kind === 'track') {
+          scalar(v, at);
+          if (v.type !== 'i32') fail(at, 'track uses integer signals.');
+          const r = alloc(at, 'i32', v.dim),
+            carry = alloc(at),
+            index = states.length;
+          states.push(
+            { name: id, r, type: 'i32', dim: v.dim, value: 0 },
+            { name: '$' + id, r: carry, type: 'i32', dim: '', value: 0, hidden: true },
+          );
+          emit(at, 'load', r, [], { index });
+          emit(at, 'load', carry, [], { index: index + 1 });
+          emit(at, 'track', r, [v, carry], { n: n.n });
+          outputs.push({ name: id, type: 'i32', dim: v.dim, r });
+          env.set(id, { r, ro: true });
+          continue;
+        }
+        if (v.shape) {
+          if (n.type || kind !== 'let') fail(at, 'Only untyped locals hold tensors.');
+          env.set(id, { r: v, ro: true });
+          continue;
+        }
+        const type = n.type || v.type;
+        if (!ranges.has(type)) fail(at, 'Unknown type ' + type + '.');
+        const r = alloc(at, promoted(type), v.dim);
+        assign(at, r, v, type);
+        env.set(id, { r, type });
+        if (kind === 'output') outputs.push({ name: id, type, dim: v.dim, r });
+      } else if (kind === 'set') {
+        const slot = env.get(id);
+        if (!slot || slot.ro) fail(at, 'Cannot update ' + id + '. Use a declared mutable value.');
+        assign(at, slot.r, read(n.x), slot.type);
+      } else if (kind === 'if') {
+        const branch = emit(at, 'jz', null, [read(n.x)]);
+        block(n.yes, new Map(env));
+        const skip = n.no.length ? emit(at, 'jmp', null) : null;
+        branch.target = ops.length;
+        if (skip) {
+          block(n.no, new Map(env));
+          skip.target = ops.length;
+        }
+      } else if (kind === 'repeat') {
+        const count = alloc(at);
+        assign(at, count, integer(read(n.x), at), 'i32');
+        emit(at, 'count', null, [count]);
+        const index = literal(at, 0),
+          one = literal(at, 1);
+        delete index.value;
+        const local = new Map(env);
+        if (id) {
+          if (exists()) fail(at, 'Choose a new index name.');
+          local.set(id, { r: index, ro: true });
+        }
+        const start = ops.length,
+          branch = emit(at, 'jz', null, [compute(at, '<', [index, count])]);
+        block(n.body, local);
+        emit(at, '+', index, [index, one]);
+        emit(at, 'jmp', null, [], { target: start });
+        branch.target = ops.length;
+      } else emit(at, kind === 'check' ? 'check' : 'trace', null, [read(n.x)], { label: n.label });
+    }
+  }
+  block(ast, new Map(), true);
+  return { inputs, states, outputs, ops, regs, warnings, periodUs };
+}
+module.exports = { compile, arity };
+
+};
+mods["./c99"] = (module,require)=>{
+'use strict';
+const { ranges } = require('./math');
+const cname = (p, i) => 'p' + i + (/^[a-zA-Z0-9_]+$/.test(p.name) ? '_' + p.name.slice(0, 22) : '');
+const ctypes = {
+  i8: 'int8_t',
+  u8: 'uint8_t',
+  i16: 'int16_t',
+  u16: 'uint16_t',
+  i32: 'int32_t',
+  q16: 'int32_t',
+  f32: 'float',
+};
+const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
+function generateC(p) {
+  const code = [
+    '/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */',
+    '#include <stdint.h>',
+    '#include <float.h>',
+    '#ifndef RAI_TRACE',
+    '#define RAI_TRACE(line, value) ((void)(value))',
+    '#endif',
+    '#define RAI_PERIOD_US ' + p.periodUs + 'UL',
+  ];
+  const line = (s) => code.push(s),
+    put = (s) => line('    ' + s);
+  for (const [type, fields] of [
+    ['Inputs', p.inputs],
+    ['Outputs', p.outputs],
+    ['State', p.states],
+  ]) {
+    line('typedef struct {');
+    fields.forEach((x, i) =>
+      put(ctypes[x.type] + ' ' + cname(x, i) + ';' + (x.dim ? ' /* ' + x.dim + ' */' : '')),
+    );
+    if (!fields.length) put('uint8_t unused;');
+    line('} Rai' + type + ';');
+  }
+  for (const [name, list] of [
+    ['INPUTS', p.inputs],
+    ['STATE', p.states],
+  ])
+    line(
+      '#define RAI_DEFAULT_' +
+        name +
+        ' { ' +
+        (list.map((x) => lit(x.value)).join(', ') || 0) +
+        ' }',
+    );
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
+  put('union { int32_t i; float f; } r[' + Math.max(1, p.regs) + '];');
+  put('int64_t w=0; uint32_t fuel=1000000UL;');
+  put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
+  const ref = (x) => 'r[' + x.i + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const lane = (x, i) => 'r[' + x.i + '+(' + i + ')].i';
+  const targets = new Set(p.ops.map((x) => x.target));
+  const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
+  p.ops.forEach((o, ix) => {
+    const { op, to, args } = o,
+      [a, b, c] = args.map(ref),
+      [A, B] = args,
+      d = to ? ref(to) : null;
+    const assign = (x) => put(d + ' = ' + x + ';');
+    const guard = (x) => put('if (' + x + ') return ' + o.line + ';');
+    function wide(x) {
+      put('w = ' + x + ';');
+      guard('w < INT32_MIN || w > INT32_MAX');
+      assign('(int32_t)w');
+    }
+    function range(x, lo, hi) {
+      guard(x + ' < (' + lo + ') || ' + x + ' > ' + hi);
+    }
+    function loop(n, body) {
+      put('for (uint32_t j=0; j<' + n + 'U; ++j) {');
+      body();
+      put('}');
+    }
+    if (targets.has(ix)) line('L' + ix + ':');
+    put('/* ' + op + ' at line ' + o.line + ' */');
+    const cost = o.cost ?? to?.count ?? 1;
+    guard('fuel < ' + cost + 'U');
+    put('fuel -= ' + cost + 'U;');
+    switch (op) {
+      case 'read':
+      case 'load': {
+        const input = op === 'read',
+          ports = input ? p.inputs : p.states;
+        assign((input ? 'in' : 'state') + '->' + cname(ports[o.index], o.index));
+        break;
+      }
+      case 'store':
+        if (['i8', 'i16', 'u8', 'u16'].includes(o.width)) range(a, ...ranges.get(o.width));
+        assign(a);
+        break;
+      case 'lit':
+        assign(lit(o.value));
+        break;
+      case 'track':
+        put('w=(int64_t)' + d + ' * ' + (o.n - 1) + ' + ' + a + ' + ' + b + ';');
+        assign('(int32_t)(w / ' + o.n + ')');
+        put(b + '=(int32_t)(w % ' + o.n + ');');
+        break;
+      case 'neg':
+        if (to.type === 'f32') assign('-' + a);
+        else wide('-(int64_t)' + a);
+        break;
+      case 'bool':
+        assign('!!' + a);
+        break;
+      case 'not':
+        assign('!' + a);
+        break;
+      case '<':
+      case '>':
+      case '<=':
+      case '>=':
+      case '==':
+      case '!=':
+        assign(a + ' ' + op + ' ' + b);
+        break;
+      case '+':
+      case '-':
+      case '*':
+      case '/':
+      case '%': {
+        if (op === '/' || op === '%') guard(b + ' == 0');
+        if (to.type === 'f32') assign(a + ' ' + op + ' ' + b);
+        else if (to.type === 'q16' && op === '*') wide('(int64_t)' + a + ' * ' + b + ' / 65536LL');
+        else if (to.type === 'q16' && op === '/') wide('(int64_t)' + a + ' * 65536LL / ' + b);
+        else wide('(int64_t)' + a + ' ' + op + ' ' + b);
+        break;
+      }
+      case 'raw':
+        assign(a);
+        break;
+      case 'cast': {
+        if (to.type === A.type) assign(a);
+        else if (to.type === 'f32') assign('(float)' + a + (A.type === 'q16' ? ' / 65536.0f' : ''));
+        else if (A.type === 'f32') {
+          const scale = to.type === 'q16' ? '65536.0' : '1.0';
+          guard(
+            '(double)' +
+              a +
+              ' * ' +
+              scale +
+              ' >= 2147483648.0 || (double)' +
+              a +
+              ' * ' +
+              scale +
+              ' < -2147483648.0',
+          );
+          assign('(int32_t)((double)' + a + ' * ' + scale + ')');
+        } else if (to.type === 'q16') wide('(int64_t)' + a + ' * 65536LL');
+        else assign(a + ' / 65536L');
+        break;
+      }
+      case 'band':
+      case 'bor':
+      case 'bxor':
+        range(a, 0, 65535);
+        range(b, 0, 65535);
+        assign(a + { band: ' & ', bor: ' | ', bxor: ' ^ ' }[op] + b);
+        break;
+      case 'shl':
+      case 'shr':
+        range(a, 0, 65535);
+        range(b, 0, 15);
+        assign('(int32_t)(((uint32_t)' + a + (op === 'shl' ? ' << ' : ' >> ') + b + ') & 65535UL)');
+        break;
+      case 'sat8':
+      case 'sat_i8': {
+        const [lo, hi] = ranges.get(op === 'sat8' ? 'u8' : 'i8');
+        assign(
+          a + ' < ' + lo + ' ? ' + lo + ' : (' + a + ' > ' + hi + ' ? ' + hi + ' : ' + a + ')',
+        );
+        break;
+      }
+      case 'mac8':
+        range(b, -128, 127);
+        range(c, -128, 127);
+        wide('(int64_t)' + a + ' + (int64_t)' + b + ' * ' + c);
+        break;
+      case 'pack':
+        args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
+        break;
+      case 'data':
+        put('{ static const int32_t data[] = {' + o.values.map(lit).join(', ') + '};');
+        loop(to.count, () => put(lane(to, 'j') + ' = data[j];'));
+        put('}');
+        break;
+      case 'matmul':
+        put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
+        loop(o.cols, () => {
+          put('int32_t total=0;');
+          put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
+          const left = lane(A, 'i*' + o.k + '+k'),
+            right = lane(B, 'k*' + o.cols + '+j');
+          range(left, -128, 127);
+          range(right, -128, 127);
+          put('total += ' + left + ' * ' + right + '; }');
+          put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+        });
+        put('}');
+        break;
+      case 'sum':
+        assign('0');
+        loop(A.count, () => wide('(int64_t)' + d + ' + ' + lane(A, 'j')));
+        break;
+      case 'at':
+        range(b, 0, A.count - 1);
+        assign(lane(A, b));
+        break;
+      case 'argmax':
+        assign('0');
+        loop(A.count, () =>
+          put('if (' + lane(A, 'j') + ' > ' + lane(A, d) + ') ' + d + '=(int32_t)j;'),
+        );
+        break;
+      case 'relu':
+        if (A.shape)
+          loop(A.count, () =>
+            put(lane(to, 'j') + ' = ' + lane(A, 'j') + ' < 0 ? 0 : ' + lane(A, 'j') + ';'),
+          );
+        else assign(a + ' < 0 ? 0 : ' + a);
+        break;
+      case 'trace':
+        put(
+          'RAI_TRACE(' +
+            o.line +
+            ', ' +
+            (A.type === 'q16' ? '((double)' + a + '/65536.0)' : a) +
+            ');',
+        );
+        break;
+      case 'count':
+        range(a, 0, 1024);
+        break;
+      case 'check':
+        guard('!' + a);
+        break;
+      case 'jz':
+      case 'jnz':
+      case 'jmp':
+        put(
+          (op === 'jmp' ? '' : 'if (' + (op === 'jz' ? '!' : '') + a + ') ') +
+            'goto L' +
+            o.target +
+            ';',
+        );
+        break;
+      default:
+        throw Error('Unsupported instruction ' + op);
+    }
+    if (to?.type === 'f32') guard(finite(d));
+  });
+  if (targets.has(p.ops.length)) line('L' + p.ops.length + ':');
+  for (const [name, list] of [
+    ['out', p.outputs],
+    ['state', p.states],
+  ])
+    list.forEach((x, i) =>
+      put(name + '->' + cname(x, i) + ' = (' + ctypes[x.type] + ')' + ref(x.r) + ';'),
+    );
+  put('return 0;');
+  line('}');
+  line(
+    'int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }',
+  );
+  if (p.periodUs)
+    line(`
+typedef struct { uint32_t last; uint8_t started; } RaiClock;
+/* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
+int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    uint32_t elapsed = now - clock->last;
+    *missed = 0;
+    if (clock->started && elapsed < RAI_PERIOD_US) return -1;
+    int32_t err = rai_tick(in, out, state);
+    if (err) return err;
+    if (clock->started) *missed = elapsed / RAI_PERIOD_US - 1;
+    clock->last = clock->started ? now - elapsed % RAI_PERIOD_US : now;
+    clock->started = 1;
+    return 0;
+}`);
+  return code.join('\n') + '\n';
+}
+module.exports = { cname, ctypes, generateC };
+
+};
+mods["./sim"] = (module,require)=>{
+'use strict';
+const { fail } = require('./parser');
+const { math, fit, encode, decode } = require('./math');
+const at = { line: 1, column: 1 };
+function simulate(p, overrides = {}, previous = {}, options = {}) {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides))
+    fail(at, 'Expected an input record.');
+  const values = new Map(),
+    r = new Float64Array(p.regs),
+    traces = [],
+    events = [];
+  for (const [raw, v] of Object.entries(overrides)) {
+    const name = raw.normalize('NFC');
+    if (values.has(name) || !p.inputs.some((x) => x.name === name))
+      fail(at, 'Duplicate or unknown input ' + name + '.');
+    values.set(name, v);
+  }
+  let pc = 0,
+    steps = 0,
+    checks = 0,
+    traceCount = 0;
+  while (pc < p.ops.length) {
+    const o = p.ops[pc++],
+      { op, to, args } = o,
+      [a, b, c] = args.map((x) => r[x.i]),
+      dst = to?.i,
+      A = args[0],
+      B = args[1];
+    steps += o.cost ?? to?.count ?? 1;
+    if (steps > 1000000) fail(o, 'One million operations exceeded.');
+    let v;
+    switch (op) {
+      case 'lit':
+        v = o.value;
+        break;
+      case 'read': {
+        const x = p.inputs[o.index];
+        if (options.strict && !values.has(x.name))
+          fail(o, 'Missing required reading ' + x.name + '.');
+        v = values.has(x.name) ? encode(values.get(x.name), x.type, o) : x.value;
+        break;
+      }
+      case 'load': {
+        const s = p.states[o.index];
+        v = Object.hasOwn(previous, s.name) ? previous[s.name] : s.value;
+        break;
+      }
+      case 'store':
+        v = fit(a, o.width, o);
+        break;
+      case 'track': {
+        const total = r[dst] * (o.n - 1) + a + b;
+        v = Math.trunc(total / o.n);
+        r[B.i] = total - v * o.n;
+        break;
+      }
+      case 'data':
+        r.set(o.values, dst);
+        break;
+      case 'pack':
+        args.forEach((x, i) => (r[dst + i] = r[x.i]));
+        break;
+      case 'matmul':
+        for (let i = 0; i < o.m; i++)
+          for (let j = 0; j < o.cols; j++) {
+            let sum = 0;
+            for (let k = 0; k < o.k; k++)
+              sum += fit(r[A.i + i * o.k + k], 'i8', o) * fit(r[B.i + k * o.cols + j], 'i8', o);
+            r[dst + i * o.cols + j] = sum;
+          }
+        break;
+      case 'at':
+        if (b < 0 || b >= A.count) fail(o, 'Lane index outside tensor.');
+        v = r[A.i + b];
+        break;
+      case 'sum':
+        v = 0;
+        for (let i = 0; i < A.count; i++) v = fit(v + r[A.i + i], 'i32', o);
+        break;
+      case 'argmax':
+        v = 0;
+        for (let i = 1; i < A.count; i++) if (r[A.i + i] > r[A.i + v]) v = i;
+        break;
+      case 'relu':
+        if (A.shape) {
+          for (let i = 0; i < A.count; i++) r[dst + i] = Math.max(0, r[A.i + i]);
+        } else v = Math.max(0, a);
+        break;
+      case 'jz':
+        if (!a) pc = o.target;
+        break;
+      case 'jnz':
+        if (a) pc = o.target;
+        break;
+      case 'jmp':
+        pc = o.target;
+        break;
+      case 'count':
+        if (a < 0 || a > 1024) fail(o, 'Repeat count must be from 0 to 1024.');
+        break;
+      case 'check':
+        if (!a) fail(o, 'Check failed · ' + o.label);
+        checks++;
+        break;
+      case 'trace':
+        if (++traceCount <= 256)
+          traces.push({ line: o.line, label: o.label, value: decode(a, A.type), unit: A.dim });
+        break;
+      default:
+        v = math(op, a, b, c, to.type, A.type, o);
+    }
+    if (v !== undefined) r[dst] = v;
+    if (options.debug && events.length < 2048)
+      events.push({
+        line: o.line,
+        op,
+        reg: dst,
+        value: to
+          ? to.shape
+            ? Array.from(r.slice(dst, dst + Math.min(to.count, 12)))
+            : decode(r[dst], to.type)
+          : undefined,
+      });
+  }
+  const raw = Object.fromEntries(p.states.map((x) => [x.name, r[x.r.i]]));
+  const state = Object.fromEntries(
+    p.states.filter((s) => !s.hidden).map((s) => [s.name, decode(raw[s.name], s.type)]),
+  );
+  return {
+    raw,
+    result: {
+      state,
+      ports: p.outputs.map((x) => ({
+        name: x.name,
+        type: x.type,
+        unit: x.dim,
+        value: decode(r[x.r.i], x.type),
+      })),
+      steps,
+      checks,
+      traceCount,
+      traces,
+      events,
+    },
+  };
+}
+function machine(p, options = {}) {
+  let memory = {},
+    tick = 0,
+    last = null;
+  const snapshot = () =>
+    Object.fromEntries(
+      p.states
+        .filter((x) => !x.hidden)
+        .map((x) => [
+          x.name,
+          decode(Object.hasOwn(memory, x.name) ? memory[x.name] : x.value, x.type),
+        ]),
+    );
+  function step(values = {}, commit = true) {
+    const { raw, result } = simulate(p, values, memory, options);
+    result.timeUs = p.periodUs ? tick * p.periodUs : null;
+    result.tick = tick + 1;
+    if (commit) {
+      memory = raw;
+      tick++;
+    }
+    return result;
+  }
+  return Object.freeze({
+    tick: (values) => step(values),
+    preview: (values) => step(values, false),
+    snapshot,
+    reset() {
+      memory = {};
+      tick = 0;
+      last = null;
+    },
+    poll(now, values) {
+      if (
+        !p.periodUs ||
+        !Number.isSafeInteger(now) ||
+        now < 0 ||
+        !Number.isSafeInteger(now + p.periodUs)
+      )
+        fail(at, 'Expected a scheduled program and a nonnegative timestamp in microseconds.');
+      if (last !== null && now < last) fail(at, 'Time moved backwards.');
+      if (last !== null && now - last < p.periodUs) return null;
+      const skipped = last === null ? 0 : Math.floor((now - last) / p.periodUs) - 1;
+      const result = step(values);
+      last = last === null ? now : last + (skipped + 1) * p.periodUs;
+      return { ...result, timeUs: last, missed: skipped };
+    },
+  });
+}
+module.exports = { simulate, machine };
+
+};
+mods["./index"] = (module,require)=>{
+'use strict';
+const { RaiError, format, lex } = require('./parser');
+const { compile } = require('./compiler');
+const { machine } = require('./sim');
+const { decode } = require('./math');
+const { generateC, cname } = require('./c99');
+const version = require('./package.json').version;
+const createMachine = (src, opts = {}) => machine(compile(src, opts), opts);
+const run = (src, inputs, opts) => createMachine(src, opts).tick(inputs);
+const emitC = (src, opts) => generateC(compile(src, opts));
+function check(src, opts) {
+  const p = compile(src, opts);
+  function fields(list) {
+    return list.map((x, i) => ({
+      name: x.name,
+      type: x.type,
+      cName: cname(x, i),
+      unit: x.dim,
+      internal: !!x.hidden,
+      ...(x.value !== undefined ? { initial: decode(x.value, x.type) } : {}),
+    }));
+  }
+  return {
+    warnings: p.warnings,
+    periodUs: p.periodUs,
+    instructions: p.ops.length,
+    registers: p.regs,
+    inputs: fields(p.inputs),
+    outputs: fields(p.outputs),
+    states: fields(p.states),
+  };
+}
+module.exports = { RaiError, version, check, createMachine, emitC, run, format, lex, compile };
+
+};
+function get(k){if(cache[k])return cache[k];const m={exports:{}};mods[k](m,get);return cache[k]=m.exports}return get("./index")})();
+const examples={"track":"input sample = 80\ntrack level = sample over 4\n","track-bn":"ইনপুট মান = ৮০\nমসৃণ ফল = মান ধাপে ৪\n","robot":"input distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    output pwm: u8 = 0\n    if valid == 1 and distance > 15cm {\n        pwm = sat8(raw(distance - 15cm) / 2)\n    }\n    check valid == 1 or pwm == 0\n}\n","classifier":"# Three sensor features and three class scores\ninput left: i8 = 24\ninput center: i8 = 5\ninput right: i8 = 3\nx = [left, center, right]\nweights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]\nscores = relu(matmul(weights, x))\noutput direction = argmax(scores)\noutput peak_score = at(scores, direction)\n","neuron":"input x0: i8 = 12\ninput x1: i8 = -4\ninput x2: i8 = 7\ninput bias: i16 = 3\nx = [x0, x1, x2]\nw = [2, -3, 4]\noutput activation: i8 = sat_i8(dot8(x, w) + bias)\n","hello":"price = 25\nquantity = 4\nprint price * quantity\n","motor":"input distance_cm: u16 = 42\ninput gain: u8 = 5\noutput pwm: u8 = 0\nif distance_cm > 15 {\n    set pwm = sat8((distance_cm - 15) * gain)\n}\ncheck distance_cm > 15 or pwm == 0\n","bangla":"ইনপুট দূরত্ব: u16 = ৪২\nআউটপুট গতি: u8 = ০\nযদি দূরত্ব > ১৫ {\n    বদলাও গতি = sat8((দূরত্ব - ১৫) * ৫)\n}\nদেখাও গতি\n","fixed":"input demand: q16 = 12.5\ngain = q16(0.25)\noutput scaled: q16 = demand * gain\n","pulse":"input count: u8 = 4\ncheck count \u003c= 8\nfn bit(n) => shl(1, n)\noutput mask: u8 = 0\nrepeat count as i {\n    mask = bor(mask, bit(i))\n    trace mask\n}\n","filter":"input sample: u8 = 80\nstate level: u8 = 0\nstate carry = 0\nmix = level * 3 + sample + carry\nlevel = mix / 4\ncarry = mix % 4\noutput filtered: u8 = level\n","voltage":"input raw_adc: u16 = 2048\ncheck raw_adc \u003c 4096\noutput volts: f32 = f32(raw_adc) * 3.3 / 4095.0\n","absolute":"input error = -25\noutput magnitude = error\nif error \u003c 0 {\n    magnitude = -error\n}\n","average":"input left = 40\ninput right = 72\noutput midpoint = (left + right) / 2\n","bangla-function":"ফাংশন দ্বিগুণ(মান) => মান * ২\nদেখাও দ্বিগুণ(২১)\n","bangla-loop":"ধরি মোট = ০\nবার ৫ হিসেবে মান {\n    বদলাও মোট = মোট + মান\n}\nদেখাও মোট\n","bangla-temp":"ইনপুট তাপ = ৩৩\nযদি তাপ > ৩০ {\n    দেখাও ১\n} নাহলে {\n    দেখাও ০\n}\n","bangla-timer":"প্রতি ২০ms {\n    স্মৃতি গণনা = ০\n    গণনা = গণনা + ১\n    দেখাও গণনা\n}\n","bangla-vector":"ধরি ওজন = [১, ২, ৩]\nদেখাও dot8(ওজন, [৪, ৫, ৬])\n","battery":"input cell = 3900mV\noutput low = cell \u003c 3.6V\n","between":"input temp = 23\noutput in_range = temp >= 18 and temp \u003c= 28\n","binary-class":"input x: i8 = -3\ninput y: i8 = 12\noutput decision = dot8([x, y], [2, 1]) > 0\n","blink":"every 500ms {\n    state led = 0\n    led = not led\n    output on = led\n}\n","brightness":"input value: u8 = 150\noutput gamma2 = value * value / 255\n","celsius":"input fahrenheit = 68.0\noutput celsius = (fahrenheit - 32.0) / 1.8\n","clear-bit":"input flags: u8 = 255\noutput clear = band(flags, 251)\n","convolution":"pixels = [2, 3, 4, 1, 7, 2, 3, 0, 5]\nkernel = [0, -1, 0, -1, 4, -1, 0, -1, 0]\noutput response = dot8(pixels, kernel)\n","counter":"state count = 0\ncount = count + 1\noutput ticks = count\n","dead-zone":"input stick: i8 = -4\noutput drive = stick\nif stick > -8 and stick \u003c 8 {\n    drive = 0\n}\n","debounce":"input button = 1\nstate held = 0\nif button {\n    held = sat8(held + 1)\n} else {\n    held = 0\n}\noutput down = held >= 3\n","delay-one":"input sample = 16\nstate last = 0\noutput delayed = last\nlast = sample\n","dequantize":"input q: i8 = -32\noutput value = f32(q) / 16.0\n","derivative":"input position = 24\nstate previous = 0\noutput delta = position - previous\nprevious = position\n","differential-drive":"input speed = 99\ninput turn = 26\noutput left = sat8(speed - turn)\noutput right = sat8(speed + turn)\n","distance":"input gap = 26cm\noutput margin = gap - 120mm\n","divider":"input supply = 5V\noutput half = supply / 2\n","divider-clock":"state phase = 0\nphase = (phase + 1) % 8\noutput pulse = phase == 0\n","dot-product":"v = [1, 2, 3, 4]\noutput dot = dot8(v, [-1, 0, 1, 2])\n","drift":"input sample = 132\ninput bias = 126\noutput corrected = sample - bias\n","duty":"input percent = 60pct\ncheck percent >= 0pct and percent \u003c= 100pct\noutput pwm = raw(percent) * 255 / 100\n","energy":"samples = [1, -2, 3, -4]\noutput energy = dot8(samples, samples)\n","even":"input wheel_ticks = 44\noutput is_even = wheel_ticks % 2 == 0\n","factorial":"input n = 6\ncheck n >= 0 and n \u003c= 12\noutput product = 1\nrepeat n as i {\n    product = product * (i + 1)\n}\n","falling-edge":"input signal = 0\nstate last = 1\noutput falling = last and not signal\nlast = signal\n","fibonacci":"a = 0\nb = 1\nrepeat 10 {\n    next = a + b\n    a = b\n    b = next\n}\nprint a\n","fir":"input sample: i8 = 40\nstate old = 0\nstate older = 0\noutput filtered = dot8([older, old, sample], [1, 2, 1]) / 4\nolder = old\nold = sample\n","fixed-average":"input a: q16 = 3.5\ninput b: q16 = 7.25\noutput midpoint = (a + b) / q16(2)\n","fixed-division":"input x: q16 = -5.25\noutput half = x / q16(2)\n","flags":"input ready: u8 = 1\ninput busy: u8 = 0\ninput fault: u8 = 1\ncheck ready \u003c= 1 and busy \u003c= 1 and fault \u003c= 1\noutput status: u8 = bor(bor(ready, shl(busy, 1)), shl(fault, 2))\n","float-filter":"input sensor = 24.5\nstate memory: f32 = 0.0\nmemory = memory * 0.75 + sensor * 0.25\noutput estimate = memory\n","gain-float":"input signal = 15.5\noutput amplified = signal * 1.25\n","gray-code":"input position: u8 = 37\noutput gray = bxor(position, shr(position, 1))\n","guard-divide":"input divisor = 0\noutput above = divisor != 0 and 100 / divisor > 3\n","high-pass":"input sample = 200\ntrack base = sample over 8\noutput detail = sample - base\n","hysteresis":"input temp = 37\nstate fan = 0\nif temp >= 35 {\n    fan = 1\n}\nif temp \u003c= 30 {\n    fan = 0\n}\noutput active = fan\n","integrator":"input error = 4\nstate total = 0\ntotal = total + error\noutput integral = total\n","left-shift":"input channel: u8 = 3\noutput select = shl(1, channel)\n","line-sensor":"input reflectance: u16 = 350\noutput dark = reflectance \u003c 400\n","mac":"input bias = 100\noutput accumulator = mac8(bias, -3, 5)\n","matrix-multiply":"a = [[1, 2], [3, 4]]\nb = [[5, 6], [7, 8]]\np = matmul(a, b)\noutput diagonal = at(p, 0) + at(p, 3)\n","matrix-vector":"matrix = [[1, 2, -1], [-2, 0, 4]]\nvector = [4, 3, 7]\nscores = matmul(matrix, vector)\noutput winner = argmax(scores)\n","maximum":"input left = 3\ninput right = 7\noutput peak = left\nif right > left {\n    peak = right\n}\n","median-three":"input a = 14\ninput b = 43\ninput c = 20\noutput median = a\nif (a \u003c= b and b \u003c= c) or (c \u003c= b and b \u003c= a) {\n    median = b\n}\nif (a \u003c= c and c \u003c= b) or (b \u003c= c and c \u003c= a) {\n    median = c\n}\n","millimeters":"input length = 1.5m\noutput mm = raw(length)\n","minimum":"input a = 17\ninput b = 12\noutput near = a\nif b \u003c a {\n    near = b\n}\n","nibbles":"input byte: u8 = 190\noutput upper = shr(byte, 4)\noutput lower = band(byte, 15)\n","pack-byte":"input high = 10\ninput low = 4\ncheck high \u003c= 15 and low \u003c= 15\noutput packed: u8 = bor(shl(high, 4), low)\n","parity":"input byte: u8 = 23\noutput parity = 0\nrepeat 8 as i {\n    parity = bxor(parity, band(shr(byte, i), 1))\n}\n","peak-hold":"input value = 93\nstate highest = 0\nif value > highest {\n    highest = value\n}\noutput peak = highest\n","pool-average":"patch = [[9, 6], [4, 1]]\noutput mean = sum(patch) / len(patch)\n","pool-max":"patch = [[4, 9], [7, 3]]\noutput peak = at(patch, argmax(patch))\n","popcount":"input word: u16 = 346\noutput count = 0\nrepeat 16 as i {\n    count = count + band(shr(word, i), 1)\n}\n","proportional":"input target = 60\ninput measured = 42\noutput drive = sat8((target - measured) * 6)\n","proximity":"input range = 90mm\noutput close = range \u003c 12cm\n","pulse-delay":"input time = 2ms\noutput edge = time + 350us\n","quantize":"input x = 3.25\noutput q: i8 = sat_i8(i32(x * 16.0))\n","ratio":"input total = 500\ninput passed = 479\ncheck total > 0\noutput rate = passed * 100 / total\n","relu":"x = [-4, 2, -8, 10]\noutput energy = sum(relu(x))\n","rescale":"input adc: u16 = 512\ncheck adc \u003c= 1023\noutput duty = adc * 255 / 1023\n","reverse-duty":"input duty: u8 = 70\noutput inverse: u8 = 255 - duty\n","rising-edge":"input button = 1\nstate last = 0\noutput rising = button and not last\nlast = button\n","rotation":"input heading = 370deg\noutput wrapped = heading % 360deg\n","sample-rate":"input period = 5ms\ncheck period > 0us\noutput hz = 1s / period\n","servo":"input angle = 90deg\ncheck angle >= 0deg and angle \u003c= 180deg\noutput width = 1000us + 1000us * raw(angle) / 180\n","set-bit":"input flags: u8 = 1\noutput enabled = bor(flags, 8)\n","signed-byte":"input byte: u8 = 240\noutput signed = byte\nif byte >= 128 {\n    signed = byte - 256\n}\n","slew":"input target = 12\nstate value = 0\nif value \u003c target {\n    value = value + 1\n} else {\n    if value > target {\n        value = value - 1\n    }\n}\noutput ramp = value\n","smooth-cm":"input distance = 35cm\ntrack mean = distance over 3\noutput alert = mean \u003c 10cm\n","speed":"input encoder = 30\nevery 20ms {\n    state last = 0\n    output ticks_per_s = (encoder - last) * 50\n    last = encoder\n}\n","square":"fn squared(x) => x * x\nprint squared(9)\n","steering":"input left = 21\ninput right = 45\noutput correction = sat_i8((right - left) * 2)\n","swap-bytes":"input word: u16 = 4660\noutput swapped = bor(shl(word, 8), shr(word, 8))\n","temperature":"input celsius = 25.0\noutput fahrenheit = celsius * 1.8 + 32.0\n","time-budget":"input spent = 750us\noutput left = 1ms - spent\n","timeout":"input age = 60ms\noutput stale = age > 50ms\n","toggle-bit":"input flags: u8 = 40\noutput toggled = bxor(flags, 8)\n","tracking-difference":"input value = 40\ntrack fast = value over 2\ntrack slow = value over 10\noutput change = fast - slow\n","triangle":"input count = 10\noutput total = 0\nrepeat count as i {\n    total = total + i + 1\n}\n","truncation":"input value = -3.75\noutput integer = i32(value)\n","two-layer":"x = [2, 6]\nhidden = relu(matmul([[1, 2], [-1, 1]], x))\noutput score = dot8(hidden, [4, -2])\n","valid-reading":"input valid = 0\ninput sensor = 255\noutput value = 0\nif valid {\n    value = sensor\n}\n","vector-matrix":"v = [4, -1]\nw = [[1, 3, 2], [4, 1, -1]]\ny = matmul(v, w)\noutput first = at(y, 0)\n","vector-sum":"v = [5, 8, 13]\noutput total = sum(v)\n","velocity-q":"input v: q16 = 2.5\noutput moved = v * q16(0.25)\n","voltage-window":"input rail = 3.3V\noutput good = rail >= 3100mV and rail \u003c= 3500mV\n","weighted-average":"input x = 20.0\ninput y = 30.0\noutput blend = x * 0.3 + y * 0.7\n"};
+'use strict';
+const $ = (id) => document.getElementById(id),
+  code = $('code'),
+  drafts = { ...examples, blank: '' },
+  keys = Object.keys(drafts);
+const tabs = Array.from(document.querySelectorAll('[data-view]')),
+  choices = Array.from(document.querySelectorAll('[data-n]'));
+let id = 'track',
+  info = null,
+  vm = null,
+  dirty = true,
+  bn = false,
+  rows = [],
+  timer = null,
+  events = [],
+  values = {},
+  view = 'scope',
+  runStatus = '',
+  stats = '',
+  bad = false,
+  operation = 0;
+const lang = (a, b) => (bn ? b : a);
+const el = (tag, text, cls) => {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+};
+const title = (k) =>
+  ({
+    track: lang('Two-line filter', 'দুই লাইনের ফিল্টার'),
+    'track-bn': 'বাংলা ফিল্টার',
+    classifier: lang('INT8 classifier', 'INT8 শ্রেণিবিন্যাস'),
+    robot: lang('Robot controller', 'রোবট কন্ট্রোলার'),
+    hello: lang('First calculation', 'প্রথম হিসাব'),
+    bangla: 'বাংলা মোটর',
+    blank: lang('Blank program', 'নতুন প্রোগ্রাম'),
+  })[k] || k[0].toUpperCase() + k.slice(1).replaceAll('-', ' ');
+function paint() {
+  const f = document.createDocumentFragment(),
+    s = code.value;
+  $('lines').textContent = s
+    .split('\n')
+    .map((_, i) => i + 1)
+    .join('\n');
+  try {
+    let end = 0;
+    for (const t of Rai.lex(s)) {
+      f.append(
+        s.slice(end, t.start),
+        el(
+          'span',
+          t.raw,
+          /^(dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(t.k) ? 'fn' : t.t,
+        ),
+      );
+      end = t.end;
+    }
+    f.append('\n');
+    $('paint').replaceChildren(f);
+  } catch {
+    $('paint').textContent = s + '\n';
+  }
+  sync();
+  position();
+}
+function sync() {
+  $('paint').scrollTop = $('lines').scrollTop = code.scrollTop;
+  $('paint').scrollLeft = code.scrollLeft;
+}
+function position() {
+  const lines = code.value.slice(0, code.selectionStart).split('\n');
+  $('pos').textContent = 'Ln ' + lines.length + ', Col ' + (lines.at(-1).length + 1);
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $('play').textContent = lang('Play', 'চালাও');
+}
+function status() {
+  const lab = view === 'scope';
+  $('status').className = !lab && bad ? 'bad' : '';
+  $('status').textContent = lab ? lang('64 samples', '৬৪টি নমুনা') : runStatus;
+  $('stats').textContent = lab ? lang('Independent simulation', 'আলাদা সিমুলেশন') : stats;
+}
+function show(k) {
+  if (k !== 'scope') stop();
+  view = k;
+  for (const b of tabs) {
+    const name = b.dataset.view;
+    $(name).hidden = name !== k;
+    b.setAttribute('aria-pressed', String(name === k));
+  }
+  status();
+}
+function jump(line, column = 1) {
+  const a = code.value.split('\n'),
+    offset = a.slice(0, line - 1).reduce((v, l) => v + l.length + 1, 0);
+  code.focus();
+  code.setSelectionRange(offset + column - 1, offset + column - 1);
+  code.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(code).lineHeight));
+  sync();
+  position();
+}
+function error(e) {
+  bad = true;
+  stats = '';
+  runStatus = lang('Stopped', 'থেমেছে');
+  show('output');
+  $('result').replaceChildren(el('pre', e.report ? e.report(code.value) : e.message, 'err'));
+  if (e.line) {
+    const go = el('button', lang('Go to line ', 'লাইনে যাও ') + e.line, 'jump');
+    go.onclick = () => jump(e.line, e.column);
+    $('result').append(go);
+  }
+  events = [];
+  debug(0);
+  $('output').scrollTop = 0;
+}
+function debug(i) {
+  operation = Math.max(0, Math.min(events.length - 1, i));
+  const e = events[operation];
+  $('pc').max = Math.max(1, events.length);
+  $('pc').value = operation + 1;
+  $('pc').disabled = !e;
+  $('back').disabled = operation <= 0;
+  $('step').disabled = operation >= events.length - 1;
+  $('event').textContent = e
+    ? 'Step ' +
+      (operation + 1) +
+      ' / ' +
+      events.length +
+      '    Line ' +
+      e.line +
+      '    ' +
+      e.op +
+      '\n' +
+      code.value.split('\n')[e.line - 1].trim() +
+      (e.reg == null ? '' : '\nr' + e.reg + ' = ' + JSON.stringify(e.value))
+    : 'Run a valid program to inspect steps.';
+  const list = $('ir');
+  list.replaceChildren();
+  for (let j = Math.max(0, operation - 4); j < Math.min(events.length, operation + 12); j++) {
+    const x = events[j];
+    list.append(
+      el(
+        j === operation ? 'b' : 'span',
+        String(j + 1).padStart(4) +
+          '   ' +
+          x.op.padEnd(9) +
+          '  ' +
+          (x.reg == null ? '' : 'r' + x.reg + ' = ' + JSON.stringify(x.value)) +
+          '\n',
+      ),
+    );
+  }
+}
+$('pc').oninput = () => debug($('pc').valueAsNumber - 1);
+$('step').onclick = () => debug(operation + 1);
+$('back').onclick = () => debug(operation - 1);
+function render(commit) {
+  if (!vm) return;
+  try {
+    const res = commit ? vm.tick(values) : vm.preview(values);
+    bad = false;
+    const root = $('result');
+    root.replaceChildren();
+    const add = (k, v) => {
+      const row = el('div', null, 'entry row spread');
+      row.append(el('span', k), el('strong', v));
+      root.append(row);
+    };
+    for (const port of res.ports) {
+      const card = el('div', null, 'card'),
+        row = el('div', null, 'row spread');
+      row.append(
+        el('span', port.name + ' · ' + port.type, 'outputName'),
+        el('b', port.value + port.unit, 'value'),
+      );
+      card.append(row);
+      if (['i8', 'u8'].includes(port.type)) {
+        const bits = el('div', null, 'bits');
+        for (const bit of (port.value & 255).toString(2).padStart(8, '0'))
+          bits.append(el('span', bit, bit === '1' ? 'on' : ''));
+        card.append(bits);
+      }
+      if (port.name === 'pwm' && port.type === 'u8')
+        card.append(el('small', ((port.value * 100) / 255).toFixed(1) + '% simulated duty'));
+      root.append(card);
+    }
+    if (Object.keys(res.state).length) {
+      root.append(
+        el('h2', commit ? lang('Saved state', 'সংরক্ষিত মান') : lang('Next state', 'পরের মান')),
+      );
+      Object.entries(res.state).forEach(([k, v]) => add(k, v));
+    }
+    if (res.traces.length) {
+      root.append(el('h2', lang('Console', 'প্রিন্ট')));
+      for (const t of res.traces) add(t.label || 'Line ' + t.line, t.value + t.unit);
+    }
+    if (res.traceCount > 256) root.append(el('small', 'Showing the first 256 trace values.'));
+    if (!root.childNodes.length)
+      root.append(
+        el(
+          'p',
+          lang('Use print or output to display a value.', 'ফল দেখতে দেখাও বা আউটপুট ব্যবহার করো।'),
+        ),
+      );
+    runStatus =
+      (commit ? 'Tick ' : 'Preview · tick ') +
+      res.tick +
+      (res.timeUs === null ? '' : ' · ' + res.timeUs + ' us');
+    stats = res.steps + ' ops · ' + res.checks + ' checks';
+    events = res.events;
+    debug(0);
+    status();
+  } catch (e) {
+    error(e);
+  }
+}
+function controls() {
+  const root = $('inputs');
+  root.replaceChildren();
+  $('inlabel').textContent = info.inputs.length ? lang('Inputs', 'ইনপুট') : lang('Result', 'ফলাফল');
+  info.inputs.forEach((x, i) => {
+    const row = el('div', null, 'control'),
+      label = el('label', x.name + (x.unit ? ' (' + x.unit + ')' : '')),
+      slider = el('input'),
+      box = el('input');
+    label.htmlFor = box.id = 'port' + i;
+    slider.type = 'range';
+    slider.setAttribute('aria-label', 'Adjust ' + x.name);
+    box.type = 'number';
+    box.step = slider.step = ['f32', 'q16'].includes(x.type) ? '0.01' : '1';
+    box.value = x.initial;
+    values[x.name] = x.initial;
+    const low = x.type.startsWith('u') ? 0 : -128,
+      hi = x.type === 'i8' ? 127 : x.type === 'u8' ? 255 : Math.max(255, 2 * Math.abs(x.initial));
+    slider.min = Math.min(low, x.initial);
+    slider.max = hi;
+    slider.value = x.initial;
+    slider.oninput = () => {
+      box.value = slider.value;
+      values[x.name] = slider.valueAsNumber;
+      render(false);
+    };
+    box.oninput = () => {
+      values[x.name] = box.valueAsNumber;
+      slider.value = box.value;
+      render(false);
+    };
+    row.append(label, slider, box);
+    root.append(row);
+  });
+}
+const svg = (type, attrs, txt) => {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', type);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (txt != null) n.textContent = txt;
+  return n;
+};
+const X = (i) => 41 + (i * 470) / 63,
+  Y = (v) => 179 - (168 * v) / 255;
+for (const v of [0, 64, 128, 192, 255])
+  $('grid').append(
+    svg('path', { d: 'M41 ' + Y(v) + 'H511' }),
+    svg('text', { x: 31, y: Y(v) + 4, 'text-anchor': 'end' }, v),
+  );
+for (const v of [1, 16, 32, 48, 64])
+  $('grid').append(
+    svg('path', { d: 'M' + X(v - 1) + ' 11V179', 'stroke-dasharray': '3 5' }),
+    svg('text', { x: X(v - 1), y: 202, 'text-anchor': 'middle' }, v),
+  );
+function draw() {
+  const t = $('tick').valueAsNumber,
+    r = rows[t - 1];
+  if (!r) return;
+  $('raw').textContent = r.sample;
+  $('clean').textContent = r.filtered;
+  $('time').textContent = t + ' / 64';
+  const path = (k) =>
+    'M' +
+    rows
+      .slice(0, t)
+      .map((v, i) => X(i).toFixed(2) + ' ' + Y(v[k]).toFixed(2))
+      .join('L');
+  $('unfiltered').setAttribute('d', path('sample'));
+  $('smoothed').setAttribute('d', path('filtered'));
+  $('area').setAttribute('d', path('filtered') + 'V179H41Z');
+  $('cursor').setAttribute('d', 'M' + X(t - 1) + ' 11V179');
+  for (const [k, v] of [
+    ['dot1', r.sample],
+    ['dot2', r.filtered],
+  ]) {
+    $(k).setAttribute('cx', X(t - 1));
+    $(k).setAttribute('cy', Y(v));
+  }
+  $('tick').setAttribute(
+    'aria-valuetext',
+    'Sample ' + t + ', input ' + r.sample + ', filtered ' + r.filtered,
+  );
+}
+let windowToken = null;
+function lab() {
+  stop();
+  rows = [];
+  tabs[0].disabled = true;
+  const t = Rai.lex(code.value).filter(
+    (t) => !['line', 'end', 'comment'].includes(t.t) && t.k !== ';',
+  );
+  if (
+    info.inputs.length !== 1 ||
+    info.outputs.length !== 1 ||
+    t.length !== 10 ||
+    t[0].k !== 'input' ||
+    t[4].k !== 'track' ||
+    t[7].k !== t[1].k ||
+    t[8].k !== 'over' ||
+    t[3].dim
+  )
+    return false;
+  windowToken = t[9];
+  const m = Rai.createMachine(code.value);
+  const noise = [
+    -9, 18, -13, 9, 17, -22, 20, 5, -17, 13, -7, 15, -21, 11, 23, -16, 3, -19, 15, -8, 6, 22, -12,
+  ];
+  const shape = $('wave').value;
+  for (let i = 0; i < 64; i++) {
+    const base =
+      shape === 'sine'
+        ? 127 + Math.round(90 * Math.sin((i * Math.PI) / 13))
+        : shape === 'pulse'
+          ? i % 16 >= 4 && i % 16 <= 6
+            ? 220
+            : 40
+          : [48, 48, 171, 171, 171, 105, 105, 207, 207, 207, 57, 57, 142, 142, 94, 94][
+              Math.floor(i / 4)
+            ];
+    const sample = base + noise[i % noise.length],
+      filtered = m.tick({ [info.inputs[0].name]: sample }).ports[0].value;
+    rows.push({ tick: i + 1, sample, filtered });
+  }
+  choices.forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.n === windowToken.num)));
+  tabs[0].disabled = false;
+  draw();
+  return true;
+}
+$('wave').onchange = lab;
+$('tick').oninput = () => {
+  stop();
+  draw();
+};
+$('play').onclick = () => {
+  if (timer !== null) return stop();
+  if ($('tick').value === '64') $('tick').value = 1;
+  draw();
+  $('play').textContent = lang('Pause', 'থামাও');
+  timer = setInterval(() => {
+    $('tick').value = $('tick').valueAsNumber + 1;
+    draw();
+    if ($('tick').value === '64') stop();
+  }, 112);
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stop();
+});
+function edit() {
+  stop();
+  dirty = true;
+  vm = null;
+  drafts[id] = code.value;
+  paint();
+  $('inputs').replaceChildren();
+  $('warning').textContent = '';
+  $('inlabel').textContent = '';
+  $('saveC').disabled = tabs[0].disabled = true;
+  $('csource').textContent = 'Run your edits first.';
+  $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে Run চাপো।');
+  events = [];
+  debug(0);
+  runStatus = 'Edited';
+  bad = false;
+  stats = '';
+  show('output');
+}
+function run(reset = false, preferLab = false) {
+  stop();
+  show('output');
+  try {
+    if (reset || dirty) {
+      vm = null;
+      values = Object.create(null);
+      info = Rai.check(code.value);
+      vm = Rai.createMachine(code.value, { debug: true });
+      controls();
+      $('output').scrollTop = 0;
+      $('warning').textContent = info.warnings
+        .map((w) => 'Line ' + w.line + ' · ' + w.message)
+        .join('\n');
+      $('csource').textContent = Rai.emitC(code.value);
+      $('saveC').disabled = false;
+      dirty = false;
+      lab();
+    }
+    render(true);
+    if (preferLab && !bad && !tabs[0].disabled) show('scope');
+  } catch (e) {
+    error(e);
+  }
+}
+function lesson() {
+  const idx = keys.indexOf(id);
+  const hints = {
+    track: [
+      'How much smoothing?',
+      'Choose Strong to change over 4 to over 8. The green line smooths out the noise and takes longer to catch up.',
+    ],
+    'track-bn': [
+      'ধাপে ৪ মানে কী?',
+      'নতুন মানের এক ভাগের সঙ্গে আগের ফলের তিন ভাগ মেলে। Strong চাপলে ধাপে ৮ হবে। সবুজ রেখার পরিবর্তন দেখো।',
+    ],
+    robot: [
+      'When does the motor stop?',
+      'Set distance to 150 mm or valid to 0. Watch the simulated duty fall to zero. Run advances the logical clock by 10 ms.',
+    ],
+    classifier: [
+      'Which sensor wins?',
+      'Raise right to 60. The winning class changes from 0 (left) to 2 (right). The three weights are illustrative.',
+    ],
+    neuron: [
+      'Find the upper limit',
+      'Set x0 to 100. The sum is 243 and the signed INT8 output saturates at 127.',
+    ],
+    hello: [
+      'Your first calculation',
+      'Set quantity to 6. Press Run to see 150. Try print 6 * 7 on another line.',
+    ],
+    blank: ['Try a new idea', 'Start with print 6 * 7 or write দেখাও ৬ * ৭. Click Run to see 42.'],
+  };
+  const [a, b] = hints[id] || [
+    title(id),
+    lang(
+      'Edit one value, press Run and inspect the executed operations in Debugger.',
+      'একটি মান বদলে Run চাপো। Debugger থেকে প্রতিটি ধাপ দেখো।',
+    ),
+  ];
+  $('lessonTitle').textContent = a;
+  $('hint').textContent = b;
+  const next = keys[(idx + 1) % keys.length];
+  $('next').textContent = lang('Next · ', 'পরেরটি · ') + title(next);
+  $('next').onclick = () => openExample(next);
+  $('count').textContent = idx + 1 + ' / ' + keys.length;
+  $('headline').textContent = id.startsWith('track')
+    ? lang('Smooth a signal in two lines.', 'দুই লাইনে সেন্সরের মান মসৃণ করো।')
+    : title(id);
+  $('sub').textContent = id.startsWith('track')
+    ? lang(
+        'Compare raw readings with your filter, then take the C99 code with you.',
+        'গ্রাফে ফল দেখো, কোড বদলাও আর C99 ফাইল নাও।',
+      )
+    : lang(
+        'Change a reading, step through the program or export C99.',
+        'ইনপুট বদলাও, হিসাব দেখো আর C99 কোড নাও।',
+      );
+}
+function openExample(k) {
+  id = k;
+  $('example').value = id;
+  $('name').textContent = (id === 'blank' ? 'main' : id) + '.rai';
+  code.value = drafts[id];
+  code.setSelectionRange(0, 0);
+  code.scrollTop = code.scrollLeft = 0;
+  lesson();
+  edit();
+  run(true, true);
+}
+for (const b of choices)
+  b.onclick = () => {
+    const t = windowToken,
+      n = b.dataset.n;
+    code.value =
+      code.value.slice(0, t.start) +
+      (/[০-৯]/.test(t.raw) ? '০১২৩৪৫৬৭৮৯'[+n] : n) +
+      code.value.slice(t.end);
+    edit();
+    run(true, true);
+  };
+tabs.forEach((b) => (b.onclick = () => show(b.dataset.view)));
+code.oninput = edit;
+code.onscroll = sync;
+code.onkeyup = code.onselect = code.onclick = position;
+code.onkeydown = (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    run();
+    return;
+  }
+  const last = code.value.slice(0, code.selectionStart).split('\n').at(-1);
+  const indent = last.match(/^[ \t]*/)[0] + (last.trimEnd().endsWith('{') ? '    ' : '');
+  if (indent) {
+    e.preventDefault();
+    code.setRangeText('\n' + indent, code.selectionStart, code.selectionEnd, 'end');
+    edit();
+  }
+};
+$('run').onclick = () => {
+  run();
+  if (innerWidth <= 850) $('output').parentElement.scrollIntoView({ block: 'nearest' });
+};
+$('restart').onclick = () => run(true);
+$('restore').onclick = () => {
+  if (code.value !== (examples[id] || '') && !confirm('Discard edits to this example?')) return;
+  drafts[id] = examples[id] || '';
+  openExample(id);
+};
+$('fmt').onclick = () => {
+  try {
+    const s = Rai.format(code.value);
+    code.value = s;
+    edit();
+    run(true, true);
+  } catch (e) {
+    error(e);
+  }
+};
+$('example').onchange = (e) => openExample(e.target.value);
+function save(data, name) {
+  const a = el('a'),
+    url = URL.createObjectURL(new Blob([data], { type: 'text/plain;charset=utf-8' }));
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+$('csv').onclick = () =>
+  save(
+    'tick,sample,filtered\n' +
+      rows.map((r) => [r.tick, r.sample, r.filtered].join(',')).join('\n') +
+      '\n',
+    'rai-' + $('wave').value + '.csv',
+  );
+$('save').onclick = () => save(code.value, $('name').textContent);
+$('saveC').onclick = () =>
+  save($('csource').textContent, $('name').textContent.replace('.rai', '.c'));
+$('open').onclick = () => $('file').click();
+$('file').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  e.target.value = '';
+  try {
+    if (f.size > 768000) throw Error('File too large.');
+    const source = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
+    if (source.length > 192000) throw Error('Use up to 192,000 characters.');
+    if (drafts.blank && !confirm('Replace the blank draft?')) return;
+    drafts.blank = '';
+    openExample('blank');
+    code.value = source;
+    edit();
+  } catch (e) {
+    alert(e.message);
+  }
+};
+$('guide').onclick = () => {
+  stop();
+  $('help').showModal();
+};
+$('close').onclick = () => $('help').close();
+function translate() {
+  document.documentElement.lang = lang('en', 'bn');
+  for (const [key, list] of Object.entries({
+    lang: ['বাংলা', 'English'],
+    guide: ['Guide', 'গাইড'],
+    open: ['Open', 'খোলো'],
+    save: ['Save', 'রাখো'],
+    fmt: ['Format', 'সাজাও'],
+    restore: ['Restore', 'ফেরাও'],
+    restart: ['Reset tick', 'শুরু'],
+    scopeNote: [
+      'Orange shows 64 synthetic samples. Green shows your code running on those samples. The Output tab keeps a separate state.',
+      'কমলা রেখায় ৬৪টি কৃত্রিম ইনপুট। সবুজ রেখায় তোমার প্রোগ্রামের ফল। ফলাফল ট্যাবে আলাদা হিসাব চলে।',
+    ],
+    bottom: [
+      'Runs locally in your browser · No hardware connected',
+      'ব্রাউজারে চলছে · কোনো যন্ত্র সংযুক্ত নেই',
+    ],
+  }))
+    $(key).textContent = list[+bn];
+  tabs[1].textContent = lang('Output', 'ফলাফল');
+  $('example').replaceChildren(...keys.map((k) => new Option(title(k), k)));
+}
+$('lang').onclick = () => {
+  bn = !bn;
+  translate();
+  openExample(
+    (bn ? { track: 'track-bn', motor: 'bangla' } : { 'track-bn': 'track', bangla: 'motor' })[id] ||
+      id,
+  );
+};
+translate();
+openExample('track');
+</script></body></html>

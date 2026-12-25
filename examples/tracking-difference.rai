@@ -1,0 +1,4 @@
+input value = 40
+track fast = value over 2
+track slow = value over 10
+output change = fast - slow

@@ -1,0 +1,3 @@
+input byte: u8 = 190
+output upper = shr(byte, 4)
+output lower = band(byte, 15)

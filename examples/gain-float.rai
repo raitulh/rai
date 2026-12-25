@@ -1,0 +1,2 @@
+input signal = 15.5
+output amplified = signal * 1.25

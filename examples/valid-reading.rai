@@ -1,0 +1,6 @@
+input valid = 0
+input sensor = 255
+output value = 0
+if valid {
+    value = sensor
+}

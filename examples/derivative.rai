@@ -1,0 +1,4 @@
+input position = 24
+state previous = 0
+output delta = position - previous
+previous = position

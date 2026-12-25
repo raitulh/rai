@@ -1,0 +1,2 @@
+input reflectance: u16 = 350
+output dark = reflectance < 400

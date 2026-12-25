@@ -1,0 +1,7 @@
+input x0: i8 = 12
+input x1: i8 = -4
+input x2: i8 = 7
+input bias: i16 = 3
+x = [x0, x1, x2]
+w = [2, -3, 4]
+output activation: i8 = sat_i8(dot8(x, w) + bias)

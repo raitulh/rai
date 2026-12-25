@@ -1,0 +1,6 @@
+input encoder = 30
+every 20ms {
+    state last = 0
+    output ticks_per_s = (encoder - last) * 50
+    last = encoder
+}

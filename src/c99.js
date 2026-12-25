@@ -1,0 +1,285 @@
+'use strict';
+const { ranges } = require('./math');
+const cname = (p, i) => 'p' + i + (/^[a-zA-Z0-9_]+$/.test(p.name) ? '_' + p.name.slice(0, 22) : '');
+const ctypes = {
+  i8: 'int8_t',
+  u8: 'uint8_t',
+  i16: 'int16_t',
+  u16: 'uint16_t',
+  i32: 'int32_t',
+  q16: 'int32_t',
+  f32: 'float',
+};
+const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
+function generateC(p) {
+  const code = [
+    '/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */',
+    '#include <stdint.h>',
+    '#include <float.h>',
+    '#ifndef RAI_TRACE',
+    '#define RAI_TRACE(line, value) ((void)(value))',
+    '#endif',
+    '#define RAI_PERIOD_US ' + p.periodUs + 'UL',
+  ];
+  const line = (s) => code.push(s),
+    put = (s) => line('    ' + s);
+  for (const [type, fields] of [
+    ['Inputs', p.inputs],
+    ['Outputs', p.outputs],
+    ['State', p.states],
+  ]) {
+    line('typedef struct {');
+    fields.forEach((x, i) =>
+      put(ctypes[x.type] + ' ' + cname(x, i) + ';' + (x.dim ? ' /* ' + x.dim + ' */' : '')),
+    );
+    if (!fields.length) put('uint8_t unused;');
+    line('} Rai' + type + ';');
+  }
+  for (const [name, list] of [
+    ['INPUTS', p.inputs],
+    ['STATE', p.states],
+  ])
+    line(
+      '#define RAI_DEFAULT_' +
+        name +
+        ' { ' +
+        (list.map((x) => lit(x.value)).join(', ') || 0) +
+        ' }',
+    );
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
+  put('union { int32_t i; float f; } r[' + Math.max(1, p.regs) + '];');
+  put('int64_t w=0; uint32_t fuel=1000000UL;');
+  put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
+  const ref = (x) => 'r[' + x.i + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const lane = (x, i) => 'r[' + x.i + '+(' + i + ')].i';
+  const targets = new Set(p.ops.map((x) => x.target));
+  const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
+  p.ops.forEach((o, ix) => {
+    const { op, to, args } = o,
+      [a, b, c] = args.map(ref),
+      [A, B] = args,
+      d = to ? ref(to) : null;
+    const assign = (x) => put(d + ' = ' + x + ';');
+    const guard = (x) => put('if (' + x + ') return ' + o.line + ';');
+    function wide(x) {
+      put('w = ' + x + ';');
+      guard('w < INT32_MIN || w > INT32_MAX');
+      assign('(int32_t)w');
+    }
+    function range(x, lo, hi) {
+      guard(x + ' < (' + lo + ') || ' + x + ' > ' + hi);
+    }
+    function loop(n, body) {
+      put('for (uint32_t j=0; j<' + n + 'U; ++j) {');
+      body();
+      put('}');
+    }
+    if (targets.has(ix)) line('L' + ix + ':');
+    put('/* ' + op + ' at line ' + o.line + ' */');
+    const cost = o.cost ?? to?.count ?? 1;
+    guard('fuel < ' + cost + 'U');
+    put('fuel -= ' + cost + 'U;');
+    switch (op) {
+      case 'read':
+      case 'load': {
+        const input = op === 'read',
+          ports = input ? p.inputs : p.states;
+        assign((input ? 'in' : 'state') + '->' + cname(ports[o.index], o.index));
+        break;
+      }
+      case 'store':
+        if (['i8', 'i16', 'u8', 'u16'].includes(o.width)) range(a, ...ranges.get(o.width));
+        assign(a);
+        break;
+      case 'lit':
+        assign(lit(o.value));
+        break;
+      case 'track':
+        put('w=(int64_t)' + d + ' * ' + (o.n - 1) + ' + ' + a + ' + ' + b + ';');
+        assign('(int32_t)(w / ' + o.n + ')');
+        put(b + '=(int32_t)(w % ' + o.n + ');');
+        break;
+      case 'neg':
+        if (to.type === 'f32') assign('-' + a);
+        else wide('-(int64_t)' + a);
+        break;
+      case 'bool':
+        assign('!!' + a);
+        break;
+      case 'not':
+        assign('!' + a);
+        break;
+      case '<':
+      case '>':
+      case '<=':
+      case '>=':
+      case '==':
+      case '!=':
+        assign(a + ' ' + op + ' ' + b);
+        break;
+      case '+':
+      case '-':
+      case '*':
+      case '/':
+      case '%': {
+        if (op === '/' || op === '%') guard(b + ' == 0');
+        if (to.type === 'f32') assign(a + ' ' + op + ' ' + b);
+        else if (to.type === 'q16' && op === '*') wide('(int64_t)' + a + ' * ' + b + ' / 65536LL');
+        else if (to.type === 'q16' && op === '/') wide('(int64_t)' + a + ' * 65536LL / ' + b);
+        else wide('(int64_t)' + a + ' ' + op + ' ' + b);
+        break;
+      }
+      case 'raw':
+        assign(a);
+        break;
+      case 'cast': {
+        if (to.type === A.type) assign(a);
+        else if (to.type === 'f32') assign('(float)' + a + (A.type === 'q16' ? ' / 65536.0f' : ''));
+        else if (A.type === 'f32') {
+          const scale = to.type === 'q16' ? '65536.0' : '1.0';
+          guard(
+            '(double)' +
+              a +
+              ' * ' +
+              scale +
+              ' >= 2147483648.0 || (double)' +
+              a +
+              ' * ' +
+              scale +
+              ' < -2147483648.0',
+          );
+          assign('(int32_t)((double)' + a + ' * ' + scale + ')');
+        } else if (to.type === 'q16') wide('(int64_t)' + a + ' * 65536LL');
+        else assign(a + ' / 65536L');
+        break;
+      }
+      case 'band':
+      case 'bor':
+      case 'bxor':
+        range(a, 0, 65535);
+        range(b, 0, 65535);
+        assign(a + { band: ' & ', bor: ' | ', bxor: ' ^ ' }[op] + b);
+        break;
+      case 'shl':
+      case 'shr':
+        range(a, 0, 65535);
+        range(b, 0, 15);
+        assign('(int32_t)(((uint32_t)' + a + (op === 'shl' ? ' << ' : ' >> ') + b + ') & 65535UL)');
+        break;
+      case 'sat8':
+      case 'sat_i8': {
+        const [lo, hi] = ranges.get(op === 'sat8' ? 'u8' : 'i8');
+        assign(
+          a + ' < ' + lo + ' ? ' + lo + ' : (' + a + ' > ' + hi + ' ? ' + hi + ' : ' + a + ')',
+        );
+        break;
+      }
+      case 'mac8':
+        range(b, -128, 127);
+        range(c, -128, 127);
+        wide('(int64_t)' + a + ' + (int64_t)' + b + ' * ' + c);
+        break;
+      case 'pack':
+        args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
+        break;
+      case 'data':
+        put('{ static const int32_t data[] = {' + o.values.map(lit).join(', ') + '};');
+        loop(to.count, () => put(lane(to, 'j') + ' = data[j];'));
+        put('}');
+        break;
+      case 'matmul':
+        put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
+        loop(o.cols, () => {
+          put('int32_t total=0;');
+          put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
+          const left = lane(A, 'i*' + o.k + '+k'),
+            right = lane(B, 'k*' + o.cols + '+j');
+          range(left, -128, 127);
+          range(right, -128, 127);
+          put('total += ' + left + ' * ' + right + '; }');
+          put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+        });
+        put('}');
+        break;
+      case 'sum':
+        assign('0');
+        loop(A.count, () => wide('(int64_t)' + d + ' + ' + lane(A, 'j')));
+        break;
+      case 'at':
+        range(b, 0, A.count - 1);
+        assign(lane(A, b));
+        break;
+      case 'argmax':
+        assign('0');
+        loop(A.count, () =>
+          put('if (' + lane(A, 'j') + ' > ' + lane(A, d) + ') ' + d + '=(int32_t)j;'),
+        );
+        break;
+      case 'relu':
+        if (A.shape)
+          loop(A.count, () =>
+            put(lane(to, 'j') + ' = ' + lane(A, 'j') + ' < 0 ? 0 : ' + lane(A, 'j') + ';'),
+          );
+        else assign(a + ' < 0 ? 0 : ' + a);
+        break;
+      case 'trace':
+        put(
+          'RAI_TRACE(' +
+            o.line +
+            ', ' +
+            (A.type === 'q16' ? '((double)' + a + '/65536.0)' : a) +
+            ');',
+        );
+        break;
+      case 'count':
+        range(a, 0, 1024);
+        break;
+      case 'check':
+        guard('!' + a);
+        break;
+      case 'jz':
+      case 'jnz':
+      case 'jmp':
+        put(
+          (op === 'jmp' ? '' : 'if (' + (op === 'jz' ? '!' : '') + a + ') ') +
+            'goto L' +
+            o.target +
+            ';',
+        );
+        break;
+      default:
+        throw Error('Unsupported instruction ' + op);
+    }
+    if (to?.type === 'f32') guard(finite(d));
+  });
+  if (targets.has(p.ops.length)) line('L' + p.ops.length + ':');
+  for (const [name, list] of [
+    ['out', p.outputs],
+    ['state', p.states],
+  ])
+    list.forEach((x, i) =>
+      put(name + '->' + cname(x, i) + ' = (' + ctypes[x.type] + ')' + ref(x.r) + ';'),
+    );
+  put('return 0;');
+  line('}');
+  line(
+    'int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }',
+  );
+  if (p.periodUs)
+    line(`
+typedef struct { uint32_t last; uint8_t started; } RaiClock;
+/* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
+int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    uint32_t elapsed = now - clock->last;
+    *missed = 0;
+    if (clock->started && elapsed < RAI_PERIOD_US) return -1;
+    int32_t err = rai_tick(in, out, state);
+    if (err) return err;
+    if (clock->started) *missed = elapsed / RAI_PERIOD_US - 1;
+    clock->last = clock->started ? now - elapsed % RAI_PERIOD_US : now;
+    clock->started = 1;
+    return 0;
+}`);
+  return code.join('\n') + '\n';
+}
+module.exports = { cname, ctypes, generateC };

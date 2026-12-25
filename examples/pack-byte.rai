@@ -1,0 +1,4 @@
+input high = 10
+input low = 4
+check high <= 15 and low <= 15
+output packed: u8 = bor(shl(high, 4), low)

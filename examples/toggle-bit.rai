@@ -1,0 +1,2 @@
+input flags: u8 = 40
+output toggled = bxor(flags, 8)

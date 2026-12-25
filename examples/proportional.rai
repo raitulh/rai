@@ -1,0 +1,3 @@
+input target = 60
+input measured = 42
+output drive = sat8((target - measured) * 6)

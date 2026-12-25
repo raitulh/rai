@@ -1,0 +1,2 @@
+input bias = 100
+output accumulator = mac8(bias, -3, 5)

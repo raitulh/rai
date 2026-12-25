@@ -1,0 +1,5 @@
+every 500ms {
+    state led = 0
+    led = not led
+    output on = led
+}

@@ -1,0 +1,4 @@
+input signal = 0
+state last = 1
+output falling = last and not signal
+last = signal

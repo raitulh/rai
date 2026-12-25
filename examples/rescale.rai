@@ -1,0 +1,3 @@
+input adc: u16 = 512
+check adc <= 1023
+output duty = adc * 255 / 1023

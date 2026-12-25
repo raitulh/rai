@@ -1,0 +1,3 @@
+input a: q16 = 3.5
+input b: q16 = 7.25
+output midpoint = (a + b) / q16(2)

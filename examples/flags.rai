@@ -1,0 +1,5 @@
+input ready: u8 = 1
+input busy: u8 = 0
+input fault: u8 = 1
+check ready <= 1 and busy <= 1 and fault <= 1
+output status: u8 = bor(bor(ready, shl(busy, 1)), shl(fault, 2))

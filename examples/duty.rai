@@ -1,0 +1,3 @@
+input percent = 60pct
+check percent >= 0pct and percent <= 100pct
+output pwm = raw(percent) * 255 / 100

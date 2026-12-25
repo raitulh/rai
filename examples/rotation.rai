@@ -1,0 +1,2 @@
+input heading = 370deg
+output wrapped = heading % 360deg

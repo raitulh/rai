@@ -1,0 +1,2 @@
+input channel: u8 = 3
+output select = shl(1, channel)

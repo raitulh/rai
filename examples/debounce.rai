@@ -1,0 +1,8 @@
+input button = 1
+state held = 0
+if button {
+    held = sat8(held + 1)
+} else {
+    held = 0
+}
+output down = held >= 3

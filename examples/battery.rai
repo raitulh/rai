@@ -1,0 +1,2 @@
+input cell = 3900mV
+output low = cell < 3.6V

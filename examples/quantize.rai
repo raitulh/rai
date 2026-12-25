@@ -1,0 +1,2 @@
+input x = 3.25
+output q: i8 = sat_i8(i32(x * 16.0))

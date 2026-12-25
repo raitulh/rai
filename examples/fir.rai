@@ -1,0 +1,6 @@
+input sample: i8 = 40
+state old = 0
+state older = 0
+output filtered = dot8([older, old, sample], [1, 2, 1]) / 4
+older = old
+old = sample

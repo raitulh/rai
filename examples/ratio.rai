@@ -1,0 +1,4 @@
+input total = 500
+input passed = 479
+check total > 0
+output rate = passed * 100 / total

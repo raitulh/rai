@@ -1,0 +1,3 @@
+input period = 5ms
+check period > 0us
+output hz = 1s / period

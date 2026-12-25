@@ -1,0 +1,2 @@
+input v: q16 = 2.5
+output moved = v * q16(0.25)

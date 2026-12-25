@@ -1,0 +1,2 @@
+input value: u8 = 150
+output gamma2 = value * value / 255

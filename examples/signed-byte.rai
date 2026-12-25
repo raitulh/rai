@@ -1,0 +1,5 @@
+input byte: u8 = 240
+output signed = byte
+if byte >= 128 {
+    signed = byte - 256
+}

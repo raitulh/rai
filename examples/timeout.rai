@@ -1,0 +1,2 @@
+input age = 60ms
+output stale = age > 50ms

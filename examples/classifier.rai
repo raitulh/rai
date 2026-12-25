@@ -1,0 +1,9 @@
+# Three sensor features and three class scores
+input left: i8 = 24
+input center: i8 = 5
+input right: i8 = 3
+x = [left, center, right]
+weights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]
+scores = relu(matmul(weights, x))
+output direction = argmax(scores)
+output peak_score = at(scores, direction)

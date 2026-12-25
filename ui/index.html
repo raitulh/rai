@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Write a sensor filter in two lines. Debug Rai code, simulate a robot controller or try INT8 inference and generate C99 in your browser.">
+<meta name="theme-color" content="#f5f7fc"><title>Rai · Embedded programming playground</title>
+<style>/*STYLE*/</style></head>
+<body>
+<header><div class="wrap row spread">
+<div class="brand row"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5847df"/><path d="M9 26V10h12a5 5 0 0 1 0 10h-5l10 7" stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="9" cy="26" r="2.6" fill="#60f2ce"/></svg>Rai<span>0.3 beta</span></div>
+<nav class="row"><button id="lang" lang="bn">বাংলা</button><button id="guide">Guide</button><a href="https://github.com/raitulh/rai" target="_blank" rel="noopener">GitHub</a><a class="outline" id="zip" href="https://github.com/raitulh/rai/archive/refs/heads/main.zip">Download ZIP</a></nav>
+</div></header>
+<main class="wrap">
+<div class="intro row spread"><div><h1 id="headline">Smooth a signal in two lines.</h1><p id="sub">Compare raw readings with your filter, then take the C99 code with you.</p></div>
+<div class="row selectbar"><select aria-label="Example program" id="example"></select><button id="run" class="primary"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1L15 8L3 15Z"/></svg>Run <kbd>Ctrl ↵</kbd></button></div></div>
+<div class="workspace">
+<section class="panel left">
+<div class="bar row spread"><strong class="mono" id="name"></strong><div class="row tools"><button id="open">Open</button><input type="file" accept=".rai,text/plain" hidden id="file"><button id="fmt">Format</button><button id="save">Save</button><button id="restore">Restore</button></div></div>
+<div id="editor"><pre id="lines" aria-hidden="true"></pre><div class="layer"><pre id="paint" aria-hidden="true"></pre><textarea id="code" spellcheck="false" wrap="off" aria-label="Rai code" autocomplete="off" autocorrect="off" autocapitalize="off" maxlength="192000"></textarea></div></div>
+<div class="lesson"><h2 id="lessonTitle"></h2><p id="hint"></p><button id="next"></button></div>
+<div class="foot row spread"><span id="pos"></span><span id="count"></span></div>
+</section>
+<section class="panel right">
+<div class="bar row tabs"><button data-view="scope">Signal lab</button><button data-view="output">Output</button><button data-view="debug">Debugger</button><button data-view="cview">C99</button></div>
+<div id="scope" class="view">
+<div class="row spread"><select id="wave" aria-label="Signal shape"><option value="steps">Noisy steps</option><option value="sine">Sine wave</option><option value="pulse">Short pulses</option></select><button id="csv">Save CSV</button></div>
+<div class="chart">
+<div class="row spread legend"><span>Input <b id="raw"></b></span><span>Filtered <b id="clean"></b></span></div>
+<svg id="graph" viewBox="0 0 525 208" role="img" aria-label="Input and filtered signal over 64 samples">
+<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#55f1c3" stop-opacity=".23"/><stop offset="1" stop-color="#55f1c3" stop-opacity="0"/></linearGradient></defs>
+<g id="grid"></g><path id="area" fill="url(#wash)"/><path id="unfiltered" fill="none" stroke="#ffb575" stroke-width="2.3"/><path id="smoothed" fill="none" stroke="#56ebc7" stroke-width="3.7"/><path id="cursor" stroke="#bcc3da" stroke-dasharray="4 4"/><circle id="dot1" r="4.5" fill="#ffb575"/><circle id="dot2" r="5" fill="#56ebc7"/></svg>
+<div class="row"><button id="play">Play</button><input aria-label="Sample number" type="range" id="tick" value="64" min="1" max="64"><span id="time"></span></div>
+</div>
+<div id="strength" class="row"><button data-n="2">Light</button><button data-n="4">Medium</button><button data-n="8">Strong</button></div>
+<p id="scopeNote">Orange shows 64 synthetic samples. Green shows your code running on those samples. The Output tab keeps a separate state.</p>
+</div>
+<div id="output" class="view" hidden>
+<div class="row spread"><h2 id="inlabel">Inputs</h2><button id="restart">Reset tick</button></div>
+<div id="inputs"></div><div id="result" aria-live="polite"></div><div id="warning"></div>
+</div>
+<div id="debug" class="view" hidden>
+<div class="row spread"><h2>Execution trace</h2><div class="row"><button id="back">Back</button><button class="outline" id="step">Step</button></div></div>
+<input type="range" aria-label="Operation index" id="pc" min="1" max="1" value="1">
+<div id="event"></div><pre id="ir"></pre>
+</div>
+<div id="cview" class="view" hidden><div class="row spread"><h2>Generated C99</h2><button class="outline" id="saveC">Save .c</button></div><pre id="csource"></pre></div>
+<div class="foot row spread"><strong id="status" role="status"></strong><span id="stats"></span></div>
+</section>
+</div>
+<footer class="row spread"><span id="bottom">Runs locally in your browser · No hardware connected</span><a href="https://github.com/raitulh/rai/blob/main/docs/language.md" target="_blank" rel="noopener">Language reference</a></footer>
+</main>
+<dialog id="help"><div class="row spread"><h2>Rai quick guide</h2><button id="close" class="outline">Close</button></div>
+<p>Choose an example or Blank program. Type <code>print 6 * 7</code> and click Run. A tick uses one set of readings. Every example runs a first tick when opened.</p>
+<pre>input sample = 80
+track level = sample over 4</pre>
+<p>With 80 at each tick, Output starts at 20. Press Run twice to reach 35 and 46. Enter 0, then Run, to see 34. The filter saves rounding remainders between ticks. Editing source resets state.</p>
+<p lang="bn">বাংলা বোতাম চাপো। নতুন প্রোগ্রামে <code>দেখাও ৬ * ৭</code> লিখে Run চাপলে ফল হবে ৪২। উদাহরণ খুললে প্রথম ধাপ নিজে থেকেই চলে।</p>
+<pre>ইনপুট মান = ৮০
+মসৃণ ফল = মান ধাপে ৪</pre>
+<p>Use Debugger to inspect up to 2,048 recorded operations. Use Format for indentation. Save your draft before closing this tab. Open reads a local UTF-8 file into Blank program.</p>
+<p><code>every 10ms</code> sets a logical period. The robot example computes simulated duty only. Base units are mm, us, mV, deg and pct. Values in input boxes use those units.</p>
+<p>Run <code>node rai.js demo</code> in the source folder with Node 20+. The C99 tab exports a kernel for review. This beta has no physical board certification.</p>
+</dialog>
+<script>/*SCRIPT*/</script></body></html>

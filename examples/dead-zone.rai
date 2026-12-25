@@ -1,0 +1,5 @@
+input stick: i8 = -4
+output drive = stick
+if stick > -8 and stick < 8 {
+    drive = 0
+}

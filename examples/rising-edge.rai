@@ -1,0 +1,4 @@
+input button = 1
+state last = 0
+output rising = button and not last
+last = button

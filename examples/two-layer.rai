@@ -1,0 +1,3 @@
+x = [2, 6]
+hidden = relu(matmul([[1, 2], [-1, 1]], x))
+output score = dot8(hidden, [4, -2])

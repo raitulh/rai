@@ -1,0 +1,4 @@
+matrix = [[1, 2, -1], [-2, 0, 4]]
+vector = [4, 3, 7]
+scores = matmul(matrix, vector)
+output winner = argmax(scores)

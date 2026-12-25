@@ -1,0 +1,4 @@
+input error = 4
+state total = 0
+total = total + error
+output integral = total

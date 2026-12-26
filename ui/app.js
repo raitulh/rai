@@ -31,6 +31,8 @@ const title = (k) =>
     track: lang('Two-line filter', 'দুই লাইনের ফিল্টার'),
     'track-bn': 'বাংলা ফিল্টার',
     classifier: lang('INT8 classifier', 'INT8 শ্রেণিবিন্যাস'),
+    rover: lang('Rover · modules', 'রোভার · মডিউল'),
+    'rover-bn': 'বাংলা রোভার',
     robot: lang('Robot controller', 'রোবট কন্ট্রোলার'),
     hello: lang('First calculation', 'প্রথম হিসাব'),
     bangla: 'বাংলা মোটর',
@@ -374,6 +376,7 @@ function edit() {
   $('warning').textContent = '';
   $('inlabel').textContent = '';
   $('saveC').disabled = tabs[0].disabled = true;
+  $('memory').textContent = '';
   $('csource').textContent = 'Run your edits first.';
   $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে Run চাপো।');
   events = [];
@@ -398,6 +401,14 @@ function run(reset = false, preferLab = false) {
         .map((w) => 'Line ' + w.line + ' · ' + w.message)
         .join('\n');
       $('csource').textContent = Rai.emitC(code.value);
+      $('memory').textContent =
+        lang('Register array', 'রেজিস্টার অ্যারে') +
+        ' · ' +
+        info.originalBytes +
+        ' → ' +
+        info.scratchBytes +
+        ' B' +
+        (info.modules.length ? ' · ' + info.modules.join(', ') : '');
       $('saveC').disabled = false;
       dirty = false;
       lab();
@@ -418,6 +429,14 @@ function lesson() {
     'track-bn': [
       'ধাপে ৪ মানে কী?',
       'নতুন মানের এক ভাগের সঙ্গে আগের ফলের তিন ভাগ মেলে। Strong চাপলে ধাপে ৮ হবে। সবুজ রেখার পরিবর্তন দেখো।',
+    ],
+    rover: [
+      'How does a module work?',
+      'Set valid to 0. The motion module turns duty off, so mode changes from Drive (1) to Stop (0). Open C99 to see the scratch budget.',
+    ],
+    'rover-bn': [
+      'মডিউল কী করে?',
+      'সচল ইনপুট ০ করে Run চাপো। গতি ও অবস্থা দুটোই ০ হবে। C99 ট্যাবে অস্থায়ী মেমোরির হিসাব দেখো।',
     ],
     robot: [
       'When does the motor stop?',
@@ -563,6 +582,8 @@ $('file').onchange = async (e) => {
     alert(e.message);
   }
 };
+$('roverQuick').onclick = () => openExample(bn ? 'rover-bn' : 'rover');
+if (!location.pathname.endsWith('Rai-Playground.html')) $('reference').href = './language.md';
 $('guide').onclick = () => {
   stop();
   $('help').showModal();
@@ -573,6 +594,7 @@ function translate() {
   for (const [key, list] of Object.entries({
     lang: ['বাংলা', 'English'],
     guide: ['Guide', 'গাইড'],
+    roverQuick: ['Try Rover', 'রোভার চালাও'],
     open: ['Open', 'খোলো'],
     save: ['Save', 'রাখো'],
     fmt: ['Format', 'সাজাও'],
@@ -595,8 +617,9 @@ $('lang').onclick = () => {
   bn = !bn;
   translate();
   openExample(
-    (bn ? { track: 'track-bn', motor: 'bangla' } : { 'track-bn': 'track', bangla: 'motor' })[id] ||
-      id,
+    (bn
+      ? { track: 'track-bn', motor: 'bangla', rover: 'rover-bn' }
+      : { 'track-bn': 'track', bangla: 'motor', 'rover-bn': 'rover' })[id] || id,
   );
 };
 translate();

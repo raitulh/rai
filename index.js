@@ -22,6 +22,9 @@ function check(src, opts) {
   }
   return {
     warnings: p.warnings,
+    modules: p.modules,
+    scratchBytes: p.layout.scratchBytes,
+    originalBytes: p.layout.originalBytes,
     periodUs: p.periodUs,
     instructions: p.ops.length,
     registers: p.regs,

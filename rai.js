@@ -12,7 +12,9 @@ const flag = (k) => {
 };
 const json = flag('--json'),
   strict = flag('--strict'),
-  bn = flag('--bn');
+  bn = flag('--bn'),
+  llvm = flag('--llvm');
+let workspace;
 let src = '',
   phase = 'usage',
   frame;
@@ -44,6 +46,14 @@ const write = (f, data) =>
   f ? fs.writeFileSync(f, data, { flag: 'wx' }) : process.stdout.write(data);
 const sampleDir = path.join(__dirname, 'examples');
 function main() {
+  let maxScratchBytes;
+  const mem = args.indexOf('--scratch');
+  if (mem >= 0) {
+    const limit = args[mem + 1];
+    if (!/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))) usage('Use --scratch BYTES.');
+    maxScratchBytes = Number(limit);
+    args.splice(mem, 2);
+  }
   if (args[0]?.endsWith('.rai')) args.unshift('run');
   let [cmd, file, ...rest] = args;
   if (!cmd || ['--help', '-h'].includes(cmd))
@@ -61,7 +71,11 @@ rai check FILE [--strict] [--json]
 rai fmt FILE [NEW.rai]           Format to stdout or a new file
 rai ir FILE                      View instructions
 rai c FILE [NEW.c]               Emit C99
-rai build FILE -o NEW            Build an executable with CC
+rai add helper.rai               Copy a local library into ./modules
+rai llvm FILE -o NEW.ll          Emit LLVM IR via C99 and Clang
+rai object FILE -o NEW.o [--llvm]  Build a linkable kernel
+rai build FILE -o NEW [--llvm]   Build an executable
+--scratch BYTES                  Limit C register array bytes
 rai doctor                       Check the environment
 Use - for stdin. Input overrides use base units.`,
     );
@@ -91,7 +105,17 @@ Use - for stdin. Input overrides use base units.`,
         .join('\n'),
     );
   if (cmd === 'demo') file = path.join(sampleDir, bn ? 'track-bn.rai' : 'track.rai');
-  if (!file || !['new', 'demo', 'run', 'check', 'fmt', 'ir', 'c', 'build'].includes(cmd))
+  if (cmd === 'add') {
+    if (!file || rest.length) usage('Use rai add FILE.rai in the project directory.');
+    workspace = require('./src/project').project('-', read);
+    phase = 'add';
+    const dest = workspace.add(file);
+    return console.log(json ? JSON.stringify({ ok: true, path: dest }) : 'Added ' + dest);
+  }
+  if (
+    !file ||
+    !['object', 'llvm', 'new', 'demo', 'run', 'check', 'fmt', 'ir', 'c', 'build'].includes(cmd)
+  )
     usage('Choose a command and source. Try rai --help.');
   if (cmd === 'new') {
     const id = rest[0] || 'track';
@@ -99,27 +123,38 @@ Use - for stdin. Input overrides use base units.`,
     fs.copyFileSync(path.join(sampleDir, id + '.rai'), file, fs.constants.COPYFILE_EXCL);
     return;
   }
+  if (llvm && !['build', 'object', 'llvm'].includes(cmd)) usage('Use --llvm with build or object.');
+  workspace = require('./src/project').project(file, read);
+  const options = { strict, maxScratchBytes, loadModule: workspace.loadModule };
   phase = 'io';
   src = read(file);
   phase = 'compile';
   if (cmd === 'fmt' || cmd === 'c') {
     if (rest.length > 1) usage('Use one output path.');
-    return write(rest[0], cmd === 'fmt' ? rai.format(src) : rai.emitC(src, { strict }));
+    return write(rest[0], cmd === 'fmt' ? rai.format(src) : rai.emitC(src, options));
   }
-  const info = rai.check(src, { strict });
+  const info = rai.check(src, options);
   if (!json)
     for (const warn of info.warnings) console.error('Line ' + warn.line + ' · ' + warn.message);
   if (cmd === 'check')
     return console.log(
       json
         ? JSON.stringify({ ok: true, ...info })
-        : 'OK · ' + info.instructions + ' instructions, ' + info.registers + ' registers',
+        : 'OK · ' +
+            info.instructions +
+            ' instructions, ' +
+            info.registers +
+            ' registers · ' +
+            info.scratchBytes +
+            ' scratch bytes (before reuse ' +
+            info.originalBytes +
+            ')',
     );
-  if (cmd === 'ir') return console.log(JSON.stringify(rai.compile(src), null, 2));
-  if (cmd === 'build') {
-    if (rest[0] !== '-o' || rest.length !== 2) usage('Use build FILE -o NEW.');
+  if (cmd === 'ir') return console.log(JSON.stringify(rai.compile(src, options), null, 2));
+  if (['build', 'llvm', 'object'].includes(cmd)) {
+    if (rest[0] !== '-o' || rest.length !== 2) usage('Use ' + cmd + ' FILE -o NEW.');
     phase = 'build';
-    return require('./src/native').build(rai.compile(src), rest[1]);
+    return require('./src/native').build(rai.compile(src, options), rest[1], { kind: cmd, llvm });
   }
   let frames;
   const sequence = cmd === 'demo' || rest[0] === '--frames';
@@ -150,7 +185,7 @@ Use - for stdin. Input overrides use base units.`,
     frames = [f];
   }
   phase = 'run';
-  const m = rai.createMachine(src, { strict });
+  const m = rai.createMachine(src, options);
   let total = 0,
     bytes = 0;
   const res = frames.map((values, i) => {
@@ -181,10 +216,20 @@ try {
         phase: e.usage ? 'usage' : phase,
         line: e.line,
         column: e.column,
+        module: e.module,
         frame,
         message: e.message,
       }),
     );
   else
-    console.error((frame ? 'Tick ' + frame + ' · ' : '') + (e.report ? e.report(src) : e.message));
+    console.error(
+      (frame ? 'Tick ' + frame + ' · ' : '') +
+        (e.report
+          ? e.report(
+              e.module
+                ? workspace?.sources[e.module] || require('./src/modules').library[e.module] || ''
+                : src,
+            )
+          : e.message),
+    );
 }

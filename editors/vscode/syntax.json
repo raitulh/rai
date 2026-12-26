@@ -4,7 +4,7 @@
     { "name": "comment.line.number-sign.rai", "match": "#.*$" },
     {
       "name": "keyword.control.rai",
-      "match": "(?<![\\p{L}\\p{M}\\p{N}_])(input|state|output|track|over|print|show|if|else|every|repeat|as|fn|let|set|trace|check|and|or|not|ইনপুট|আউটপুট|স্মৃতি|মসৃণ|ধাপে|ধরি|বদলাও|দেখাও|প্রতি|ধাপ|যদি|নাহলে|বার|হিসেবে|ফাংশন|যাচাই|এবং|অথবা|না)(?![\\p{L}\\p{M}\\p{N}_])"
+      "match": "(?<![\\p{L}\\p{M}\\p{N}_])(use|struct|enum|ব্যবহার|গঠন|তালিকা|input|state|output|track|over|print|show|if|else|every|repeat|as|fn|let|set|trace|check|and|or|not|ইনপুট|আউটপুট|স্মৃতি|মসৃণ|ধাপে|ধরি|বদলাও|দেখাও|প্রতি|ধাপ|যদি|নাহলে|বার|হিসেবে|ফাংশন|যাচাই|এবং|অথবা|না)(?![\\p{L}\\p{M}\\p{N}_])"
     },
     { "name": "constant.language.rai", "match": "\\b(true|false|সত্য|মিথ্যা)\\b" },
     {

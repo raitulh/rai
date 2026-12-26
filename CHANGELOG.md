@@ -1,3 +1,11 @@
+# Rai 0.4.0-alpha.1
+
+- [Phase 5](docs/phase-5.md) adds local function libraries, built-in motion and signal modules, value structs and integer enums.
+- Native emission reuses temporary slots and accepts an optional byte budget. C entry points return −2 for null arguments.
+- Export host LLVM IR and linkable objects. The optional Clang path lowers through C99.
+- New reserved words are use, enum, struct, ব্যবহার, তালিকা and গঠন. Rename conflicting identifiers before upgrading.
+- Local directory add only. There is no online package registry.
+
 # Rai 0.3.0-beta.1
 
 This preview reconstructs and extends the earlier 0.2 design. Full source compatibility with the previous temporary release has not been established.

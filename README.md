@@ -1,4 +1,4 @@
-# Rai
+# Rai · 0.4 alpha
 
 **Smooth a sensor signal in two lines.** Rai is a small language for embedded logic and integer inference. Run a program in your browser, inspect the operations it executed and generate C99 for a host application.
 
@@ -7,7 +7,9 @@ input sample = 80
 track level = sample over 4
 ~~~
 
-[Try the playground](https://raitulh.github.io/rai/) · [Download source](https://github.com/raitulh/rai/archive/refs/heads/main.zip) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md)
+[Phase 5 guide](docs/phase-5.md) · [Public 0.3 playground](https://raitulh.github.io/rai/) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md)
+
+Open **Rai-Playground.html** from this checkout for the 0.4 preview. Pick **Rover · modules**, then change valid from 1 to 0. Watch the simulated motor duty change from 135 to 0. The C99 tab reports the scratch array size.
 
 ## Your first minute
 
@@ -20,15 +22,16 @@ track level = sample over 4
 
 ## Install the CLI
 
-Install Node.js 20 or newer. Run this command from a terminal. It uses the source archive and does not require Git.
+Install Node.js 20 or newer. From the extracted folder, create and install the local package.
 
 ~~~sh
-npm install -g https://github.com/raitulh/rai/archive/refs/heads/main.tar.gz --ignore-scripts
+npm pack --ignore-scripts
+npm install -g ./rai-embedded-0.4.0-alpha.1.tgz --ignore-scripts
 ~~~
 
-Then try `rai demo`, `rai demo --bn` or `rai new first.rai` followed by `rai first.rai`. The CLI uses a local Node runtime and has no external runtime dependencies. For a reproducible install, replace `refs/heads/main` in the URL with the full commit ID you reviewed.
+Then try `rai demo`, `rai demo --bn` or `rai new first.rai` followed by `rai first.rai`. The CLI uses a local Node runtime and has no external runtime dependencies.
 
-If you prefer a ZIP, download and extract the source, open a terminal inside the extracted folder and skip the install step.
+To skip installation, run these commands from the extracted folder.
 
 ~~~sh
 node rai.js demo
@@ -70,7 +73,7 @@ scores = relu(matmul(weights, sensors))
 output direction = argmax(scores)
 ~~~
 
-[Explore 106 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
+[Explore 110 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
 
 ## How it works
 
@@ -85,6 +88,6 @@ The tokenizer normalizes names, then the parser builds a syntax tree. The compil
 | [Validation](docs/validation.md) | Test coverage, benchmark method and limits |
 | [Contributing](CONTRIBUTING.md) | Report a bug, improve a lesson or add a test |
 
-**0.3.0-beta.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
+**0.4.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
 
 [Apache-2.0](LICENSE) · [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Open an issue](https://github.com/raitulh/rai/issues)

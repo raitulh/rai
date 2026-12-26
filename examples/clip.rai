@@ -1,0 +1,3 @@
+use signal
+input reading = 280
+output bounded: u8 = signal.clip(reading, 0, 255)

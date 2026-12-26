@@ -4,17 +4,25 @@ The preview is intended for learning and bench experimentation. No board, physic
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | 106 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |
+| `npm test` | 110 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |
 | `npm run test:c` | GCC-compatible C99 builds of every example, named outputs compared with the simulator at defaults, two exhaustive finite input sweeps and additional edge cases |
 | `npm run test:package` | Fresh offline npm install, CLI and module invocation and editor bytes |
-| `python tests/cross.py` | Nine kernels on six compilation targets, plus linked CPU replay of four kernels on three targets |
+| `python tests/cross.py` | Ten kernels on six compilation targets, plus linked CPU replay of five kernels on three targets |
 | `node tools/bench.js` | Synthetic three-class INT8 inference microbenchmark with a separate reference calculation |
 
 The first full sweep covers all 65,536 possible distances times 256 gain values for `motor.rai`. The second covers all 256³ signed INT8 input triples with fixed weights [2, −3, 4] and bias 3 for `neuron.rai`. Those 33,554,432 comparisons cover two functions. They do not prove compiler correctness. GCC undefined-behavior instrumentation is enabled for Linux native tests unless explicitly disabled.
 
-Cross compilation uses Zig 0.14.1 as a C driver. The test compiles object files for Cortex-M4 Thumb, RV32IM, Wasm32, Linux x86-64, Windows x86-64 GNU and macOS AArch64. Unicorn executes the ARM and RISC-V kernels. Node executes WebAssembly. Each execution target compares 64 filter samples, 60 simulated robot records, 64 classifier inputs and 64 fixed-point values to reference results. The other targets have compile-only coverage. See [cross.py](../tests/cross.py).
+Cross compilation uses Zig 0.14.1 as a C driver. The test compiles object files for Cortex-M4 Thumb, RV32IM, Wasm32, Linux x86-64, Windows x86-64 GNU and macOS AArch64. Unicorn executes the ARM and RISC-V kernels. Node executes WebAssembly. Each execution target compares 64 filter samples, 60 robot records, 60 modular rover records, 64 classifier inputs and 64 fixed-point values to reference results. The other targets have compile-only coverage. See [cross.py](../tests/cross.py).
 
-## Classifier benchmark
+## Phase 5 checks
+
+- `node tests/phase5.js` checks module scopes, rejected declarations, value snapshots, local installation and memory limits. It runs all examples and 2,048 nested-loop frames through both the logical and compact slot maps in JavaScript.
+- `npm run test:llvm` checks the .ll output and runs six native executables. For each of the C and LLVM objects it links a C host and checks 65,536 distances with valid flags 0, 1 and 2. The test needs a C compiler and Clang or Zig.
+- `python tests/boards.py` replays the linked PlatformIO loop after the two builds described in [the board guide](../boards/README.md). Each target runs 240 polls around counter wrap. It verifies 60 serial rows and 180 early returns with mocked time and print functions. This excludes startup, physical peripherals and timing.
+
+On the Linux build host with the same SDKs, the generated robot register array shrank from 80 to 24 bytes. Static RAM reported by PlatformIO was unchanged at 14,128 bytes for ESP32-C3 and 1,236 for STM32F4. Flash rose from 277,281 to 277,355 bytes and 11,008 to 11,044 bytes respectively. These measurements do not imply smaller stack frames or faster execution.
+
+## Historical 0.3 classifier benchmark
 
 On one shared Linux x64 environment using GCC 14.2.0 with `-O2 -fno-inline`, seven C runs of one million steps took 0.039764, 0.073577, 0.088079, 0.028608, 0.058811, 0.030984 and 0.070346 seconds of process CPU time. The median was 58.811 ns per inference for this tiny example. Every run returned checksum 48,140,136. Re-run locally to measure your environment.
 

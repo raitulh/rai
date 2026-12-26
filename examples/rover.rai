@@ -1,0 +1,16 @@
+use motion
+
+struct Reading { distance, valid }
+enum Mode { Stop, Drive }
+
+input distance: u16 = 42cm
+input valid: u8 = 1
+every 10ms {
+    sample = Reading(distance, valid)
+    output pwm: u8 = motion.enabled(sample.valid, motion.duty(sample.distance, 15cm))
+    output mode: u8 = Mode.Stop
+    if pwm > 0 {
+        mode = Mode.Drive
+    }
+    check sample.valid == 1 or pwm == 0
+}

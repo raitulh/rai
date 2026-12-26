@@ -13,7 +13,10 @@ const ctypes = {
 const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
 function generateC(p) {
   const code = [
-    '/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */',
+    '/* Rai ' +
+      require('../package.json').version +
+      '. Q16.16 fields use signed raw integer storage. */',
+    '#define RAI_SCRATCH_BYTES ' + p.layout.scratchBytes + 'UL',
     '#include <stdint.h>',
     '#include <float.h>',
     '#ifndef RAI_TRACE',
@@ -47,11 +50,14 @@ function generateC(p) {
         ' }',
     );
   line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
-  put('union { int32_t i; float f; } r[' + Math.max(1, p.regs) + '];');
+  put('if (!in || !out || !state) return -2;');
+  put('union { int32_t i; float f; } r[' + p.layout.words + '];');
+  put('typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];');
+  put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const ref = (x) => 'r[' + x.i + '].' + (x.type === 'f32' ? 'f' : 'i');
-  const lane = (x, i) => 'r[' + x.i + '+(' + i + ')].i';
+  const ref = (x) => 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const lane = (x, i) => 'r[' + p.layout.slot[x.i] + '+(' + i + ')].i';
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
   p.ops.forEach((o, ix) => {
@@ -270,6 +276,7 @@ function generateC(p) {
 typedef struct { uint32_t last; uint8_t started; } RaiClock;
 /* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
 int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    if (!clock || !in || !out || !state || !missed) return -2;
     uint32_t elapsed = now - clock->last;
     *missed = 0;
     if (clock->started && elapsed < RAI_PERIOD_US) return -1;

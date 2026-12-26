@@ -42,21 +42,59 @@ function host(p) {
     'return 0;}',
   ].join('\n');
 }
-function build(p, dest) {
+function build(p, dest, { kind = 'build', llvm = false } = {}) {
+  if (!['build', 'object', 'llvm'].includes(kind)) throw Error('Invalid artifact type.');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rai-'));
+  const clang = process.env.RAI_CLANG || 'clang';
+  const zig = process.env.ZIG;
+  const useLLVM = llvm || kind === 'llvm';
+  const cc = process.env.CC || (process.platform === 'win32' ? 'gcc' : 'cc');
+  function invoke(argv) {
+    const name = useLLVM ? zig || clang : cc;
+    const run = spawnSync(name, useLLVM && zig ? ['cc', ...argv] : argv, {
+      encoding: 'utf8',
+      timeout: 90000,
+      maxBuffer: 1048576,
+    });
+    if (run.error?.code === 'ENOENT')
+      throw Error(
+        useLLVM
+          ? 'Set RAI_CLANG to a Clang executable or ZIG to the Zig executable.'
+          : 'Set CC to a C99 compiler executable.',
+      );
+    if (run.error || run.status !== 0)
+      throw Error(run.error?.message || run.stderr.slice(0, 2000) || 'Compiler failed.');
+  }
   try {
-    const source = path.join(tmp, 'host.c'),
-      out = path.join(tmp, 'run' + (process.platform === 'win32' ? '.exe' : ''));
-    fs.writeFileSync(source, host(p));
-    const r = spawnSync(
-      process.env.CC || (process.platform === 'win32' ? 'gcc' : 'cc'),
-      ['-std=c99', '-ffp-contract=off', '-O2', source, '-o', out],
-      { encoding: 'utf8', timeout: 60000 },
+    const source = path.join(tmp, 'kernel.c'),
+      ir = path.join(tmp, 'kernel.ll');
+    const exec = kind === 'build';
+    const out = path.join(
+      tmp,
+      exec ? (process.platform === 'win32' ? 'rai.exe' : 'rai') : 'kernel.o',
     );
-    if (r.error || r.status !== 0) throw Error(r.error?.message || r.stderr.slice(0, 2000));
-    fs.copyFileSync(out, dest, fs.constants.COPYFILE_EXCL);
+    fs.writeFileSync(source, exec ? host(p) : generateC(p));
+    const flags = ['-std=c99', '-ffp-contract=off', '-O2', '-g0'];
+    if (useLLVM) {
+      invoke([...flags, '-S', '-emit-llvm', source, '-o', ir]);
+      // Strip only compiler metadata with machine-specific paths.
+      const text = fs
+        .readFileSync(ir, 'utf8')
+        .replace(/^; ModuleID = .*$/m, "; ModuleID = 'rai.c'")
+        .replace(/^source_filename = .*$/m, 'source_filename = "rai.c"');
+      fs.writeFileSync(ir, text);
+    }
+    if (kind !== 'llvm')
+      invoke([
+        ...(useLLVM ? ['-O2'] : flags),
+        ...(exec ? [] : ['-c']),
+        useLLVM ? ir : source,
+        '-o',
+        out,
+      ]);
+    fs.copyFileSync(kind === 'llvm' ? ir : out, dest, fs.constants.COPYFILE_EXCL);
   } finally {
-    fs.rmSync(tmp, { force: true, recursive: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 module.exports = { host, build };

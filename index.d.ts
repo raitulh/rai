@@ -19,6 +19,9 @@ export interface Info {
   states: Port[];
   outputs: Port[];
   registers: number;
+  scratchBytes: number;
+  originalBytes: number;
+  modules: string[];
   instructions: number;
   periodUs: number;
   warnings: Diagnostic[];
@@ -26,6 +29,9 @@ export interface Info {
 export interface Options {
   strict?: boolean;
   debug?: boolean;
+  maxScratchBytes?: number;
+  modules?: Record<string, string>;
+  loadModule?: (id: string) => string | undefined;
 }
 export interface Result {
   tick: number;
@@ -46,6 +52,7 @@ export interface Machine {
   poll(nowUs: number, inputs?: Values): (Result & { missed: number }) | null;
 }
 export class RaiError extends Error {
+  module?: string;
   line: number;
   column: number;
   report(source: string): string;

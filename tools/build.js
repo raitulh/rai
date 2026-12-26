@@ -8,6 +8,11 @@ const examples = {};
 const pinned = [
   'track',
   'track-bn',
+  'ai',
+  'ai-bn',
+  'imported',
+  'low-precision',
+  'dense-int8',
   'rover',
   'rover-bn',
   'robot',
@@ -39,6 +44,7 @@ const lib = [
   'src/compiler',
   'src/c99',
   'src/sim',
+  'src/inference',
   'index',
 ]
   .map((k) => {

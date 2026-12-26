@@ -1,4 +1,4 @@
-/* Rai 0.4.0-alpha.1. Q16.16 fields use signed raw integer storage. */
+/* Rai 0.5.0-alpha.1. Q16.16 fields use signed raw integer storage. */
 #define RAI_SCRATCH_BYTES 24UL
 #include <stdint.h>
 #include <float.h>
@@ -6,6 +6,7 @@
 #define RAI_TRACE(line, value) ((void)(value))
 #endif
 #define RAI_PERIOD_US 10000UL
+typedef union { int32_t i; float f; } RaiSlot;
 typedef struct {
     uint16_t p0_distance; /* mm */
     uint8_t p1_valid;
@@ -20,7 +21,7 @@ typedef struct {
 #define RAI_DEFAULT_STATE { 0 }
 int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
     if (!in || !out || !state) return -2;
-    union { int32_t i; float f; } r[6];
+    RaiSlot r[6];
     typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];
     (void)sizeof(RaiStorageCheck);
     int64_t w=0; uint32_t fuel=1000000UL;

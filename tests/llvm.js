@@ -52,6 +52,9 @@ try {
     ['fixed', [], 3.125],
     ['classifier', [], 0],
     ['pair', [], 210],
+    ['ai', ['0.25', '0.5', '0.75'], 2],
+    ['low-precision', [], 0.7001953125],
+    ['dense-int8', [], 0],
   ]) {
     const out = file(id + suffix);
     cli('build', 'examples/' + id + '.rai', '-o', out, '--llvm');
@@ -63,7 +66,7 @@ try {
   assert.throws(() => cli('object', base, '-o', file('kernel.o')));
   assert.deepEqual(fs.readFileSync(file('kernel.o')), obj);
   console.log(
-    'OK | LLVM IR, linked LLVM and C objects, nulls, 196,608 rover inputs per object, 6 native executables',
+    'OK | LLVM IR, linked LLVM and C objects, nulls, 196,608 rover inputs per object, 9 native executables',
   );
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

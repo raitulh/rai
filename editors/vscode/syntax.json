@@ -9,7 +9,7 @@
     { "name": "constant.language.rai", "match": "\\b(true|false|সত্য|মিথ্যা)\\b" },
     {
       "name": "support.function.rai",
-      "match": "\\b(raw|dot8|matmul|argmax|len|at|sum|relu|sat8|sat_i8|band|bor|bxor|shl|shr|mac8)\\b"
+      "match": "\\b(dense|half|softmax|quantize|dequantize|add_bias|raw|dot8|matmul|argmax|len|at|sum|relu|sat8|sat_i8|band|bor|bxor|shl|shr|mac8)\\b"
     },
     { "name": "storage.type.rai", "match": "\\b(i8|i16|u8|u16|i32|q16|f32)\\b" },
     {

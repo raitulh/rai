@@ -1,17 +1,29 @@
-# Rai · 0.4 alpha
+# Rai · 0.5 alpha
 
-**Smooth a sensor signal in two lines.** Rai is a small language for embedded logic and integer inference. Run a program in your browser, inspect the operations it executed and generate C99 for a host application.
+**Run a small neural network on a sensor stream.** Rai is an experimental language for embedded logic and integer or floating-point inference. Convert a supported ONNX model, explore the scores locally and compile the same program to C99.
+
+~~~rai
+input x: f32 = 0.75
+scores = dense([x, 0.5], [[1.0, -1.0], [0.25, 1.0]], [0.0, 0.1])
+output prediction = argmax(softmax(scores))
+~~~
+
+[AI guide](docs/phase-6.md) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md) · [Validation](docs/validation.md) · [Modules and native builds](docs/phase-5.md)
+
+## Your first minute
+
+Open **Rai-Playground.html** from the extracted folder. **Try AI** loads our converted ONNX model. Select **Right** and watch the class index switch to 2. Drag the left slider up to 1.0 and see the prediction change. Choose **বাংলা** to explore it in Bangla.
+
+The [public 0.3 playground](https://raitulh.github.io/rai/) remains on the main branch. Use the bundled HTML for the 0.5 preview.
+
+## Try a two-line filter
 
 ~~~rai
 input sample = 80
 track level = sample over 4
 ~~~
 
-[Phase 5 guide](docs/phase-5.md) · [Public 0.3 playground](https://raitulh.github.io/rai/) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md)
-
-Open **Rai-Playground.html** from this checkout for the 0.4 preview. Pick **Rover · modules**, then change valid from 1 to 0. Watch the simulated motor duty change from 135 to 0. The C99 tab reports the scratch array size.
-
-## Your first minute
+Select **Two-line filter** from the example menu.
 
 1. In **Signal lab**, press **Play**. The orange line is a noisy sensor. The green line is computed by your program over 64 synthetic samples.
 2. Switch to **Strong**. The number after `over` changes from 4 to 8. The filter suppresses more noise and responds more slowly to a sudden change.
@@ -26,10 +38,10 @@ Install Node.js 20 or newer. From the extracted folder, create and install the l
 
 ~~~sh
 npm pack --ignore-scripts
-npm install -g ./rai-embedded-0.4.0-alpha.1.tgz --ignore-scripts
+npm install -g ./rai-embedded-0.5.0-alpha.1.tgz --ignore-scripts
 ~~~
 
-Then try `rai demo`, `rai demo --bn` or `rai new first.rai` followed by `rai first.rai`. The CLI uses a local Node runtime and has no external runtime dependencies.
+Then try `rai demo`, `rai demo --bn` or `rai new first.rai` followed by `rai first.rai`. The simulator runs with Node alone. ONNX conversion needs the optional Python dependencies in tools/requirements-onnx.txt.
 
 To skip installation, run these commands from the extracted folder.
 
@@ -73,7 +85,7 @@ scores = relu(matmul(weights, sensors))
 output direction = argmax(scores)
 ~~~
 
-[Explore 110 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
+[Explore 115 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
 
 ## How it works
 
@@ -88,6 +100,6 @@ The tokenizer normalizes names, then the parser builds a syntax tree. The compil
 | [Validation](docs/validation.md) | Test coverage, benchmark method and limits |
 | [Contributing](CONTRIBUTING.md) | Report a bug, improve a lesson or add a test |
 
-**0.4.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
+**0.5.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
 
 [Apache-2.0](LICENSE) · [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Open an issue](https://github.com/raitulh/rai/issues)

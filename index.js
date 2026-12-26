@@ -33,4 +33,17 @@ function check(src, opts) {
     states: fields(p.states),
   };
 }
-module.exports = { RaiError, version, check, createMachine, emitC, run, format, lex, compile };
+const { gradient, kernels } = require('./src/inference');
+module.exports = {
+  gradient,
+  kernels,
+  RaiError,
+  version,
+  check,
+  createMachine,
+  emitC,
+  run,
+  format,
+  lex,
+  compile,
+};

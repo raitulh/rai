@@ -64,3 +64,15 @@ export function emitC(source: string, options?: Options): string;
 export function format(source: string): string;
 export function lex(source: string): unknown[];
 export function compile(source: string, options?: Options): unknown;
+
+export function gradient(source: string, wrt: string, inputs?: Values, options?: Options): Values;
+export interface ComputeKernel {
+  line: number;
+  type: 'i32' | 'f32';
+  m: number;
+  k: number;
+  n: number;
+  workgroups: number;
+  wgsl: string;
+}
+export function kernels(source: string, options?: Options): ComputeKernel[];

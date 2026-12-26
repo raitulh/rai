@@ -709,11 +709,69 @@ dialog::backdrop {
     max-height: clamp(165px, calc(100dvh - 707px), 250px);
   }
 }
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.presets button {
+  border: 1px solid var(--edge);
+  background: #f4f3ff;
+  color: #39308b;
+}
+.presets button:hover {
+  background: #e6e2ff;
+}
+.scores {
+  padding: 1.1rem 1.25rem;
+  background: #121b35;
+  border-radius: 15px;
+  color: white;
+}
+.scores .row b {
+  color: #59eed0;
+}
+.scores small {
+  color: #c5cce0;
+  display: block;
+  margin-top: 1rem;
+  font-size: 0.8rem;
+}
+.scoreRow {
+  display: grid;
+  grid-template-columns: 4rem 1fr 4.5rem;
+  gap: 8px;
+  align-items: center;
+  margin: 0.85rem 0;
+  font-size: 0.87rem;
+}
+.scoreRow b {
+  text-align: right;
+  font: 500 0.85rem var(--mono);
+}
+.trackbar {
+  height: 0.6rem;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #364461;
+}
+.trackbar div {
+  height: 100%;
+  background: #9a93fb;
+  border-radius: 5px;
+}
+.winner .trackbar div {
+  background: #59eed0;
+}
+.winner {
+  color: #59eed0;
+}
 </style></head>
 <body>
 <header><div class="wrap row spread">
-<div class="brand row"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5847df"/><path d="M9 26V10h12a5 5 0 0 1 0 10h-5l10 7" stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="9" cy="26" r="2.6" fill="#60f2ce"/></svg>Rai<span>0.4 alpha</span></div>
-<nav class="row"><button id="lang" lang="bn">বাংলা</button><button id="guide">Guide</button><a href="https://github.com/raitulh/rai" target="_blank" rel="noopener">GitHub</a><button class="outline" id="roverQuick">Try Rover</button></nav>
+<div class="brand row"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5847df"/><path d="M9 26V10h12a5 5 0 0 1 0 10h-5l10 7" stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="9" cy="26" r="2.6" fill="#60f2ce"/></svg>Rai<span>0.5 alpha</span></div>
+<nav class="row"><button id="lang" lang="bn">বাংলা</button><button id="guide">Guide</button><a href="https://github.com/raitulh/rai" target="_blank" rel="noopener">GitHub</a><button class="outline" id="aiQuick">Try AI</button></nav>
 </div></header>
 <main class="wrap">
 <div class="intro row spread"><div><h1 id="headline">Smooth a signal in two lines.</h1><p id="sub">Compare raw readings with your filter, then take the C99 code with you.</p></div>
@@ -764,9 +822,9 @@ track level = sample over 4</pre>
 মসৃণ ফল = মান ধাপে ৪</pre>
 <p>Use Debugger to inspect up to 2,048 recorded operations. Use Format for indentation. Save your draft before closing this tab. Open reads a local UTF-8 file into Blank program.</p>
 <p><code>every 10ms</code> sets a logical period. The robot example computes simulated duty only. Base units are mm, us, mV, deg and pct. Values in input boxes use those units.</p>
-<p>Run <code>node rai.js demo</code> in the source folder with Node 20+. The C99 tab exports a kernel for review. This alpha has no physical board certification. Built-in modules work offline. For local .rai libraries, use the CLI.</p>
+<p>Run <code>node rai.js demo</code> in the source folder with Node 20+. The C99 tab exports a kernel for review. Try AI runs the converted ONNX demo. The compiler has no physical board certification. Built-in modules work offline. For local .rai libraries, use the CLI.</p>
 </dialog>
-<script>const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.4.0-alpha.1"};
+<script>const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.5.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -1413,6 +1471,12 @@ const arity = new Map(
     bxor: 2,
     shl: 2,
     shr: 2,
+    dense: 3,
+    add_bias: 2,
+    softmax: 1,
+    half: 1,
+    quantize: 2,
+    dequantize: 2,
     dot8: 2,
     matmul: 2,
     relu: 1,
@@ -1582,24 +1646,27 @@ function compile(src, options = {}) {
         fail(at, 'Use a rectangular tensor with 1 to 4096 lanes.');
       const shape = matrix ? [rows.length, cols] : [cols],
         flat = rows.flatMap((row) => row.args);
-      const r = alloc(at, 'i32', '', shape);
-      if (
-        flat.every(
-          (x) =>
-            (x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num')) &&
-            !(x.kind === 'num' ? x : x.x).dim &&
-            !(x.kind === 'num' ? x : x.x).real,
-        )
-      ) {
-        const values = flat.map((x) => fit(x.kind === 'num' ? x.value : -x.x.value, 'i32', x.at));
-        emit(at, 'data', r, [], { values });
-      } else
-        emit(
-          at,
-          'pack',
-          r,
-          flat.map((x) => integer(ev(x), x.at)),
-        );
+      const constant = flat.every(
+        (x) => x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num'),
+      );
+      if (constant) {
+        const values = flat.map((x) => {
+          const val = x.kind === 'num' ? x : x.x;
+          if (val.dim) fail(val.at, 'Tensor lanes must be dimensionless.');
+          return { value: x.kind === 'num' ? val.value : -val.value, real: !!val.real };
+        });
+        if (values.some((x) => x.real !== values[0].real))
+          fail(at, 'Use one numeric type in a tensor. Write 1.0 for an f32 lane.');
+        const type = values[0].real ? 'f32' : 'i32';
+        const r = alloc(at, type, '', shape);
+        emit(at, 'data', r, [], { values: values.map((x) => encode(x.value, type, at)) });
+        return r;
+      }
+      const parts = flat.map(read);
+      if (parts.some((x) => x.dim || x.type !== parts[0].type || !['i32', 'f32'].includes(x.type)))
+        fail(at, 'Tensor lanes must all be unitless i32 or all f32.');
+      const r = alloc(at, parts[0].type, '', shape);
+      emit(at, 'pack', r, parts);
       return r;
     }
     const fn = functions.get(id),
@@ -1631,7 +1698,44 @@ function compile(src, options = {}) {
       if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
       return compute(at, id === 'raw' ? 'raw' : 'cast', args, id === 'raw' ? a.type : id);
     }
-    if (['matmul', 'dot8'].includes(id)) {
+    if (['half', 'quantize', 'dequantize'].includes(id)) {
+      if (a.fields || a.dim || a.type !== (id === 'dequantize' ? 'i32' : 'f32'))
+        fail(
+          at,
+          id + ' expects unitless ' + (id === 'dequantize' ? 'integer' : 'f32') + ' values.',
+        );
+      if (b) {
+        scalar(b, at);
+        if (b.type !== 'f32' || b.dim || b.value <= 0) fail(at, 'Use a positive f32 scale.');
+      }
+      const r = alloc(at, id === 'quantize' ? 'i32' : 'f32', '', a.shape);
+      emit(at, id, r, args, { cost: (a.count || 1) * (id === 'half' ? 32 : 2) });
+      return r;
+    }
+    if (id === 'softmax') {
+      if (a.shape?.length !== 1 || a.type !== 'f32') fail(at, 'softmax expects an f32 vector.');
+      const r = alloc(at, 'f32', '', a.shape);
+      emit(at, id, r, args, { cost: a.count * 4 });
+      return r;
+    }
+    function bias(x, v) {
+      if (
+        x.shape?.length !== 1 ||
+        v.shape?.length !== 1 ||
+        v.type !== x.type ||
+        v.count !== x.count
+      )
+        fail(at, 'Bias must match the output vector width and type.');
+      const r = alloc(at, x.type, '', x.shape);
+      emit(at, 'bias', r, [x, v]);
+      return r;
+    }
+    if (id === 'add_bias') return bias(a, b);
+    if (['matmul', 'dot8', 'dense'].includes(id)) {
+      if (id === 'dense' && (a.shape?.length !== 1 || b.shape?.length !== 2))
+        fail(at, 'dense expects a vector, an input-by-output matrix and a bias vector.');
+      if (a.type !== b.type || (id === 'dot8' && a.type !== 'i32'))
+        fail(at, 'Use matching tensor types. dot8 accepts integer vectors only.');
       if (!a.shape || !b.shape || a.shape.at(-1) !== b.shape[0])
         fail(at, 'Tensor shapes must align.');
       const m = a.shape.length === 1 ? 1 : a.shape[0],
@@ -1640,10 +1744,11 @@ function compile(src, options = {}) {
       if (id === 'dot8' && (a.shape.length !== 1 || b.shape.length !== 1))
         fail(at, 'dot8 needs two vectors.');
       const outShape = a.shape.slice(0, -1).concat(b.shape.slice(1));
-      const r = alloc(at, 'i32', '', outShape.length ? outShape : null);
+      const r = alloc(at, a.type, '', outShape.length ? outShape : null);
       emit(at, 'matmul', r, args, { m, k, cols, cost: m * k * cols });
-      return r;
+      return id === 'dense' ? bias(r, args[2]) : r;
     }
+    if (id === 'relu' && !a.shape && a.type === 'f32') return compute(at, 'relu', args, 'f32');
     if (['at', 'len', 'sum', 'argmax'].includes(id) || (id === 'relu' && a.shape)) {
       if (!a.shape) fail(at, 'Expected a vector or matrix.');
       if (id === 'len') return literal(at, a.count);
@@ -1652,7 +1757,7 @@ function compile(src, options = {}) {
         if (b.value !== undefined && (b.value < 0 || b.value >= a.count))
           fail(at, 'Lane index outside tensor.');
       }
-      const r = alloc(at, 'i32', '', id === 'relu' ? a.shape : null);
+      const r = alloc(at, id === 'argmax' ? 'i32' : a.type, '', id === 'relu' ? a.shape : null);
       emit(at, id, r, args, { cost: id === 'at' ? 1 : a.count });
       return r;
     }
@@ -1665,7 +1770,10 @@ function compile(src, options = {}) {
         read = (x) => scalar(evaluate(x, env), x.at),
         exists = () =>
           env.has(id) ||
-          arity.has(id) ||
+          (arity.has(id) &&
+            (n.kind === 'fn' ||
+              n.kind === 'struct' ||
+              !['half', 'dense', 'softmax', 'quantize', 'dequantize', 'add_bias'].includes(id))) ||
           functions.has(id) ||
           imports.has(id) ||
           records.has(id) ||
@@ -1835,7 +1943,8 @@ const ctypes = {
   q16: 'int32_t',
   f32: 'float',
 };
-const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
+const lit = (n, type) =>
+  type === 'f32' ? n.toExponential(9) + 'f' : n === -2147483648 ? 'INT32_MIN' : String(n);
 function generateC(p) {
   const code = [
     '/* Rai ' +
@@ -1851,6 +1960,22 @@ function generateC(p) {
   ];
   const line = (s) => code.push(s),
     put = (s) => line('    ' + s);
+  if (p.ops.some((o) => o.op === 'softmax')) line('#include <math.h>');
+  line('typedef union { int32_t i; float f; } RaiSlot;');
+  if (p.ops.some((o) => o.op === 'matmul' && o.to.type === 'i32')) {
+    line('#ifdef RAI_ACCEL_I8');
+    line(
+      'int32_t RAI_ACCEL_I8(const RaiSlot*,const RaiSlot*,RaiSlot*,uint32_t,uint32_t,uint32_t);',
+    );
+    line('#endif');
+  }
+  if (p.ops.some((o) => o.op === 'half' || o.op === 'quantize')) {
+    line('static int32_t rai_round_even(float x){');
+    put('float a=x<0?-x:x; int32_t n=(int32_t)a; float f=a-(float)n;');
+    put('if(f>0.5f || (f==0.5f && (n&1)))++n;');
+    put('return x<0?-n:n;');
+    line('}');
+  }
   for (const [type, fields] of [
     ['Inputs', p.inputs],
     ['Outputs', p.outputs],
@@ -1871,18 +1996,19 @@ function generateC(p) {
       '#define RAI_DEFAULT_' +
         name +
         ' { ' +
-        (list.map((x) => lit(x.value)).join(', ') || 0) +
+        (list.map((x) => lit(x.value, x.type)).join(', ') || 0) +
         ' }',
     );
   line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
   put('if (!in || !out || !state) return -2;');
-  put('union { int32_t i; float f; } r[' + p.layout.words + '];');
+  put('RaiSlot r[' + p.layout.words + '];');
   put('typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];');
   put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
   const ref = (x) => 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
-  const lane = (x, i) => 'r[' + p.layout.slot[x.i] + '+(' + i + ')].i';
+  const lane = (x, i) =>
+    'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
   p.ops.forEach((o, ix) => {
@@ -1923,7 +2049,7 @@ function generateC(p) {
         assign(a);
         break;
       case 'lit':
-        assign(lit(o.value));
+        assign(lit(o.value, to.type));
         break;
       case 'track':
         put('w=(int64_t)' + d + ' * ' + (o.n - 1) + ' + ' + a + ' + ' + b + ';');
@@ -2014,27 +2140,104 @@ function generateC(p) {
         args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
         break;
       case 'data':
-        put('{ static const int32_t data[] = {' + o.values.map(lit).join(', ') + '};');
+        put(
+          '{ static const ' +
+            ctypes[to.type] +
+            ' data[] = {' +
+            o.values.map((x) => lit(x, to.type)).join(', ') +
+            '};',
+        );
         loop(to.count, () => put(lane(to, 'j') + ' = data[j];'));
         put('}');
         break;
-      case 'matmul':
+      case 'half':
+      case 'quantize':
+      case 'dequantize': {
+        if (op !== 'half') guard(b + ' <= 0.0f');
+        loop(A.count || 1, () => {
+          const x = lane(A, 'j'),
+            y = lane(to, 'j');
+          if (op === 'half') {
+            put('float x=' + x + '; float mag=x<0?-x:x;');
+            guard('mag>=65520.0f');
+            put('float q=0x1p-24f; while(mag>=2048.0f*q)q*=2.0f;');
+            put(y + '=(float)rai_round_even(x/q)*q;');
+          } else if (op === 'quantize') {
+            put('double ratio=(double)' + x + '/(double)' + b + ';');
+            put(y + '=ratio<=-128.0?-128:(ratio>=127.0?127:rai_round_even((float)ratio));');
+          } else {
+            range(x, -128, 127);
+            put(y + '=(float)' + x + '*' + b + ';');
+            guard(finite(y));
+          }
+        });
+        break;
+      }
+      case 'softmax': {
+        put('{ float top=' + a + '; float total=0;');
+        loop(A.count, () => put('if(' + lane(A, 'j') + '>top)top=' + lane(A, 'j') + ';'));
+        loop(A.count, () => {
+          put('double diff=(double)' + lane(A, 'j') + '-top;');
+          put(lane(to, 'j') + '=diff < -104.0 ? 0.0f : expf((float)diff);');
+          put('total+=' + lane(to, 'j') + ';');
+        });
+        loop(A.count, () => put(lane(to, 'j') + '/=total;'));
+        put('}');
+        break;
+      }
+      case 'bias':
+        loop(A.count, () => {
+          const y = lane(to, 'j'),
+            left = lane(A, 'j'),
+            right = lane(B, 'j');
+          if (A.type === 'f32') {
+            put(y + '=' + left + '+' + right + ';');
+            guard(finite(y));
+          } else {
+            put('w=(int64_t)' + left + '+' + right + ';');
+            guard('w<INT32_MIN || w>INT32_MAX');
+            put(y + '=(int32_t)w;');
+          }
+        });
+        break;
+      case 'matmul': {
+        const fp = A.type === 'f32';
+        if (!fp) {
+          put('#ifdef RAI_ACCEL_I8');
+          for (const src of [A, B]) loop(src.count, () => range(lane(src, 'j'), -128, 127));
+          const ptr = (x) => '&r[' + p.layout.slot[x.i] + ']';
+          guard('RAI_ACCEL_I8(' + [ptr(A), ptr(B), ptr(to), o.m, o.k, o.cols].join(',') + ')!=0');
+          put('#else');
+        }
         put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
         loop(o.cols, () => {
-          put('int32_t total=0;');
+          put((fp ? 'float' : 'int32_t') + ' total=0;');
           put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
           const left = lane(A, 'i*' + o.k + '+k'),
             right = lane(B, 'k*' + o.cols + '+j');
-          range(left, -128, 127);
-          range(right, -128, 127);
-          put('total += ' + left + ' * ' + right + '; }');
+          if (fp) {
+            put('volatile float product=' + left + '*' + right + '; total+=product;');
+            guard(finite('total'));
+          } else {
+            range(left, -128, 127);
+            range(right, -128, 127);
+            put('total += ' + left + ' * ' + right + ';');
+          }
+          put('}');
           put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
         });
         put('}');
+        if (!fp) put('#endif');
         break;
+      }
       case 'sum':
         assign('0');
-        loop(A.count, () => wide('(int64_t)' + d + ' + ' + lane(A, 'j')));
+        loop(A.count, () => {
+          if (A.type === 'f32') {
+            put(d + '+=' + lane(A, 'j') + ';');
+            guard(finite(d));
+          } else wide('(int64_t)' + d + ' + ' + lane(A, 'j'));
+        });
         break;
       case 'at':
         range(b, 0, A.count - 1);
@@ -2122,7 +2325,21 @@ mods["./sim"] = (module,require)=>{
 const { fail } = require('./parser');
 const { math, fit, encode, decode } = require('./math');
 const at = { line: 1, column: 1 };
-function simulate(p, overrides = {}, previous = {}, options = {}) {
+const f = Math.fround;
+function nearest(x) {
+  const mag = Math.abs(x),
+    base = Math.trunc(mag),
+    frac = mag - base;
+  return Math.sign(x) * (base + Number(frac > 0.5 || (frac === 0.5 && base & 1)));
+}
+function half(x, o) {
+  if (Math.abs(x) >= 65520) fail(o, 'Value exceeds binary16 range.');
+  let quantum = 2 ** -24;
+  while (Math.abs(x) >= 2048 * quantum) quantum *= 2;
+  return nearest(x / quantum) * quantum;
+}
+
+function simulate(p, overrides = {}, previous = {}, options = {}, visit) {
   if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides))
     fail(at, 'Expected an input record.');
   const values = new Map(),
@@ -2180,12 +2397,46 @@ function simulate(p, overrides = {}, previous = {}, options = {}) {
       case 'pack':
         args.forEach((x, i) => (r[dst + i] = r[x.i]));
         break;
+      case 'half':
+      case 'quantize':
+      case 'dequantize': {
+        if (op !== 'half' && !(b > 0)) fail(o, 'Scale must be positive.');
+        for (let j = 0; j < (A.count || 1); j++) {
+          const x = r[A.i + j];
+          if (op === 'half') r[dst + j] = half(x, o);
+          if (op === 'quantize') r[dst + j] = nearest(Math.min(127, Math.max(-128, f(x / b))));
+          if (op === 'dequantize') r[dst + j] = fit(f(fit(x, 'i8', o) * b), 'f32', o);
+        }
+        break;
+      }
+      case 'softmax': {
+        let top = a,
+          total = 0;
+        for (let j = 1; j < A.count; j++) top = Math.max(top, r[A.i + j]);
+        for (let j = 0; j < A.count; j++) {
+          const delta = r[A.i + j] - top;
+          r[dst + j] = delta < -104 ? 0 : f(Math.exp(f(delta)));
+          total = f(total + r[dst + j]);
+        }
+        for (let j = 0; j < A.count; j++) r[dst + j] = f(r[dst + j] / total);
+        break;
+      }
+      case 'bias':
+        for (let j = 0; j < A.count; j++) {
+          const value = r[A.i + j] + r[B.i + j];
+          r[dst + j] = fit(A.type === 'f32' ? f(value) : value, A.type, o);
+        }
+        break;
       case 'matmul':
         for (let i = 0; i < o.m; i++)
           for (let j = 0; j < o.cols; j++) {
             let sum = 0;
-            for (let k = 0; k < o.k; k++)
-              sum += fit(r[A.i + i * o.k + k], 'i8', o) * fit(r[B.i + k * o.cols + j], 'i8', o);
+            for (let k = 0; k < o.k; k++) {
+              const x = r[A.i + i * o.k + k],
+                y = r[B.i + k * o.cols + j];
+              if (A.type === 'f32') sum = fit(f(sum + f(x * y)), 'f32', o);
+              else sum += fit(x, 'i8', o) * fit(y, 'i8', o);
+            }
             r[dst + i * o.cols + j] = sum;
           }
         break;
@@ -2195,7 +2446,8 @@ function simulate(p, overrides = {}, previous = {}, options = {}) {
         break;
       case 'sum':
         v = 0;
-        for (let i = 0; i < A.count; i++) v = fit(v + r[A.i + i], 'i32', o);
+        for (let i = 0; i < A.count; i++)
+          v = fit(A.type === 'f32' ? f(v + r[A.i + i]) : v + r[A.i + i], A.type, o);
         break;
       case 'argmax':
         v = 0;
@@ -2230,6 +2482,7 @@ function simulate(p, overrides = {}, previous = {}, options = {}) {
         v = math(op, a, b, c, to.type, A.type, o);
     }
     if (v !== undefined) r[dst] = v;
+    if (visit) visit(o, r);
     if (options.debug && events.length < 2048)
       events.push({
         line: o.line,
@@ -2316,6 +2569,150 @@ function machine(p, options = {}) {
 module.exports = { simulate, machine };
 
 };
+mods["./inference"] = (module,require)=>{
+'use strict';
+const { fail } = require('./parser');
+const { compile } = require('./compiler');
+const { simulate } = require('./sim');
+
+// One forward-mode derivative of a straight-line, stateless FP32 computation.
+// Follow the same executed instructions instead of approximating with a step size.
+function gradient(source, wrt, inputs = {}, options = {}) {
+  const p = compile(source, options);
+  const origin = { line: 1, column: 1 };
+  if (!p.inputs.some((x) => x.name === wrt && x.type === 'f32'))
+    fail(origin, 'Differentiate with respect to one f32 input.');
+  if (p.states.length || p.periodUs)
+    fail(origin, 'Use a stateless, unscheduled expression for grad.');
+  const outputs = p.outputs.filter((x) => x.type === 'f32');
+  if (!outputs.length) fail(origin, 'Expose at least one f32 output.');
+  const tangent = new Float64Array(p.regs);
+  function visit(o, r) {
+    const { op, to, args } = o;
+    if (['jmp', 'jz', 'jnz', 'half', 'quantize', 'dequantize', 'cast'].includes(op))
+      fail(o, 'Unsupported gradient operation ' + op + '.');
+    if (!to || to.type !== 'f32') return;
+    const dst = to.i,
+      A = args[0],
+      B = args[1],
+      x = A?.i,
+      y = B?.i;
+    const dx = tangent[x],
+      dy = tangent[y];
+    let v;
+    switch (op) {
+      case 'lit':
+      case 'data':
+        return;
+      case 'read':
+        v = +(p.inputs[o.index].name === wrt);
+        break;
+      case 'store':
+      case 'raw':
+        v = dx;
+        break;
+      case 'neg':
+        v = -dx;
+        break;
+      case '+':
+        v = dx + dy;
+        break;
+      case '-':
+        v = dx - dy;
+        break;
+      case '*':
+        v = dx * r[y] + r[x] * dy;
+        break;
+      case '/':
+        v = (dx * r[y] - dy * r[x]) / (r[y] * r[y]);
+        break;
+      case 'pack':
+        args.forEach((a, j) => (tangent[dst + j] = tangent[a.i]));
+        break;
+      case 'at':
+        v = tangent[x + r[y]];
+        break;
+      case 'sum':
+        v = 0;
+        for (let j = 0; j < A.count; j++) v += tangent[x + j];
+        break;
+      case 'relu':
+        for (let j = 0; j < (A.count || 1); j++)
+          tangent[dst + j] = r[x + j] > 0 ? tangent[x + j] : 0;
+        break;
+      case 'bias':
+        for (let j = 0; j < A.count; j++) tangent[dst + j] = tangent[x + j] + tangent[y + j];
+        break;
+      case 'matmul':
+        for (let i = 0; i < o.m; i++)
+          for (let j = 0; j < o.cols; j++) {
+            let total = 0;
+            for (let k = 0; k < o.k; k++) {
+              const left = x + i * o.k + k,
+                right = y + k * o.cols + j;
+              total += tangent[left] * r[right] + r[left] * tangent[right];
+            }
+            tangent[dst + i * o.cols + j] = total;
+          }
+        break;
+      case 'softmax': {
+        let total = 0;
+        for (let j = 0; j < A.count; j++) total += r[dst + j] * tangent[x + j];
+        for (let j = 0; j < A.count; j++) tangent[dst + j] = r[dst + j] * (tangent[x + j] - total);
+        break;
+      }
+      default:
+        fail(o, 'No derivative for ' + op + '.');
+    }
+    if (v !== undefined) tangent[dst] = v;
+    for (let j = 0; j < (to.count || 1); j++)
+      if (!Number.isFinite(tangent[dst + j])) fail(o, 'Gradient overflow.');
+  }
+  simulate(p, inputs, {}, options, visit);
+  return Object.fromEntries(outputs.map((x) => [x.name, tangent[x.r.i]]));
+}
+
+function kernels(src, options = {}) {
+  const p = compile(src, options);
+  return p.ops
+    .filter((o) => o.op === 'matmul')
+    .map(({ m, k, cols: n, to, line }) => {
+      const t = to.type;
+      const wgsl = [
+        '// Row-major ' +
+          m +
+          'x' +
+          k +
+          ' times ' +
+          k +
+          'x' +
+          n +
+          '. Use ' +
+          Math.ceil((m * n) / 64) +
+          ' workgroups.',
+        '@group(0) @binding(0) var<storage, read> lhs: array<' + t + '>;',
+        '@group(0) @binding(1) var<storage, read> rhs: array<' + t + '>;',
+        '@group(0) @binding(2) var<storage, read_write> result: array<' + t + '>;',
+        '@compute @workgroup_size(64)',
+        'fn main(@builtin(global_invocation_id) id: vec3<u32>) {',
+        '  let index = id.x;',
+        '  if (index >= ' + m * n + 'u) { return; }',
+        '  let row = index / ' + n + 'u;',
+        '  let col = index % ' + n + 'u;',
+        '  var total: ' + t + ' = ' + (t === 'i32' ? '0i' : '0.0') + ';',
+        '  for (var p = 0u; p < ' + k + 'u; p++) {',
+        '    total += lhs[row * ' + k + 'u + p] * rhs[p * ' + n + 'u + col];',
+        '  }',
+        '  result[index] = total;',
+        '}',
+        '',
+      ].join('\n');
+      return { line, type: t, m, k, n, workgroups: Math.ceil((m * n) / 64), wgsl };
+    });
+}
+module.exports = { gradient, kernels };
+
+};
 mods["./index"] = (module,require)=>{
 'use strict';
 const { RaiError, format, lex } = require('./parser');
@@ -2352,11 +2749,24 @@ function check(src, opts) {
     states: fields(p.states),
   };
 }
-module.exports = { RaiError, version, check, createMachine, emitC, run, format, lex, compile };
+const { gradient, kernels } = require('./inference');
+module.exports = {
+  gradient,
+  kernels,
+  RaiError,
+  version,
+  check,
+  createMachine,
+  emitC,
+  run,
+  format,
+  lex,
+  compile,
+};
 
 };
 function get(k){if(cache[k])return cache[k];const m={exports:{}};mods[k](m,get);return cache[k]=m.exports}return get("./index")})();
-const examples={"track":"input sample = 80\ntrack level = sample over 4\n","track-bn":"ইনপুট মান = ৮০\nমসৃণ ফল = মান ধাপে ৪\n","rover":"use motion\n\nstruct Reading { distance, valid }\nenum Mode { Stop, Drive }\n\ninput distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    sample = Reading(distance, valid)\n    output pwm: u8 = motion.enabled(sample.valid, motion.duty(sample.distance, 15cm))\n    output mode: u8 = Mode.Stop\n    if pwm > 0 {\n        mode = Mode.Drive\n    }\n    check sample.valid == 1 or pwm == 0\n}\n","rover-bn":"ব্যবহার motion\n\nগঠন রিডিং { দূরত্ব, সচল }\nতালিকা দশা { থামো, চলো }\n\nইনপুট দূরত্ব: u16 = ৪২cm\nইনপুট সচল: u8 = ১\nপ্রতি ১০ms {\n    নমুনা = রিডিং(দূরত্ব, সচল)\n    আউটপুট গতি: u8 = motion.enabled(নমুনা.সচল, motion.duty(নমুনা.দূরত্ব, ১৫cm))\n    আউটপুট অবস্থা: u8 = দশা.থামো\n    যদি গতি > ০ {\n        অবস্থা = দশা.চলো\n    }\n    যাচাই নমুনা.সচল == ১ অথবা গতি == ০\n}\n","robot":"input distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    output pwm: u8 = 0\n    if valid == 1 and distance > 15cm {\n        pwm = sat8(raw(distance - 15cm) / 2)\n    }\n    check valid == 1 or pwm == 0\n}\n","classifier":"# Three sensor features and three class scores\ninput left: i8 = 24\ninput center: i8 = 5\ninput right: i8 = 3\nx = [left, center, right]\nweights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]\nscores = relu(matmul(weights, x))\noutput direction = argmax(scores)\noutput peak_score = at(scores, direction)\n","neuron":"input x0: i8 = 12\ninput x1: i8 = -4\ninput x2: i8 = 7\ninput bias: i16 = 3\nx = [x0, x1, x2]\nw = [2, -3, 4]\noutput activation: i8 = sat_i8(dot8(x, w) + bias)\n","hello":"price = 25\nquantity = 4\nprint price * quantity\n","motor":"input distance_cm: u16 = 42\ninput gain: u8 = 5\noutput pwm: u8 = 0\nif distance_cm > 15 {\n    set pwm = sat8((distance_cm - 15) * gain)\n}\ncheck distance_cm > 15 or pwm == 0\n","bangla":"ইনপুট দূরত্ব: u16 = ৪২\nআউটপুট গতি: u8 = ০\nযদি দূরত্ব > ১৫ {\n    বদলাও গতি = sat8((দূরত্ব - ১৫) * ৫)\n}\nদেখাও গতি\n","fixed":"input demand: q16 = 12.5\ngain = q16(0.25)\noutput scaled: q16 = demand * gain\n","pulse":"input count: u8 = 4\ncheck count \u003c= 8\nfn bit(n) => shl(1, n)\noutput mask: u8 = 0\nrepeat count as i {\n    mask = bor(mask, bit(i))\n    trace mask\n}\n","filter":"input sample: u8 = 80\nstate level: u8 = 0\nstate carry = 0\nmix = level * 3 + sample + carry\nlevel = mix / 4\ncarry = mix % 4\noutput filtered: u8 = level\n","voltage":"input raw_adc: u16 = 2048\ncheck raw_adc \u003c 4096\noutput volts: f32 = f32(raw_adc) * 3.3 / 4095.0\n","absolute":"input error = -25\noutput magnitude = error\nif error \u003c 0 {\n    magnitude = -error\n}\n","average":"input left = 40\ninput right = 72\noutput midpoint = (left + right) / 2\n","bangla-function":"ফাংশন দ্বিগুণ(মান) => মান * ২\nদেখাও দ্বিগুণ(২১)\n","bangla-loop":"ধরি মোট = ০\nবার ৫ হিসেবে মান {\n    বদলাও মোট = মোট + মান\n}\nদেখাও মোট\n","bangla-temp":"ইনপুট তাপ = ৩৩\nযদি তাপ > ৩০ {\n    দেখাও ১\n} নাহলে {\n    দেখাও ০\n}\n","bangla-timer":"প্রতি ২০ms {\n    স্মৃতি গণনা = ০\n    গণনা = গণনা + ১\n    দেখাও গণনা\n}\n","bangla-vector":"ধরি ওজন = [১, ২, ৩]\nদেখাও dot8(ওজন, [৪, ৫, ৬])\n","battery":"input cell = 3900mV\noutput low = cell \u003c 3.6V\n","between":"input temp = 23\noutput in_range = temp >= 18 and temp \u003c= 28\n","binary-class":"input x: i8 = -3\ninput y: i8 = 12\noutput decision = dot8([x, y], [2, 1]) > 0\n","blink":"every 500ms {\n    state led = 0\n    led = not led\n    output on = led\n}\n","brightness":"input value: u8 = 150\noutput gamma2 = value * value / 255\n","celsius":"input fahrenheit = 68.0\noutput celsius = (fahrenheit - 32.0) / 1.8\n","clear-bit":"input flags: u8 = 255\noutput clear = band(flags, 251)\n","clip":"use signal\ninput reading = 280\noutput bounded: u8 = signal.clip(reading, 0, 255)\n","convolution":"pixels = [2, 3, 4, 1, 7, 2, 3, 0, 5]\nkernel = [0, -1, 0, -1, 4, -1, 0, -1, 0]\noutput response = dot8(pixels, kernel)\n","counter":"state count = 0\ncount = count + 1\noutput ticks = count\n","dead-zone":"input stick: i8 = -4\noutput drive = stick\nif stick > -8 and stick \u003c 8 {\n    drive = 0\n}\n","debounce":"input button = 1\nstate held = 0\nif button {\n    held = sat8(held + 1)\n} else {\n    held = 0\n}\noutput down = held >= 3\n","delay-one":"input sample = 16\nstate last = 0\noutput delayed = last\nlast = sample\n","dequantize":"input q: i8 = -32\noutput value = f32(q) / 16.0\n","derivative":"input position = 24\nstate previous = 0\noutput delta = position - previous\nprevious = position\n","differential-drive":"input speed = 99\ninput turn = 26\noutput left = sat8(speed - turn)\noutput right = sat8(speed + turn)\n","distance":"input gap = 26cm\noutput margin = gap - 120mm\n","divider":"input supply = 5V\noutput half = supply / 2\n","divider-clock":"state phase = 0\nphase = (phase + 1) % 8\noutput pulse = phase == 0\n","dot-product":"v = [1, 2, 3, 4]\noutput dot = dot8(v, [-1, 0, 1, 2])\n","drift":"input sample = 132\ninput bias = 126\noutput corrected = sample - bias\n","duty":"input percent = 60pct\ncheck percent >= 0pct and percent \u003c= 100pct\noutput pwm = raw(percent) * 255 / 100\n","energy":"samples = [1, -2, 3, -4]\noutput energy = dot8(samples, samples)\n","even":"input wheel_ticks = 44\noutput is_even = wheel_ticks % 2 == 0\n","factorial":"input n = 6\ncheck n >= 0 and n \u003c= 12\noutput product = 1\nrepeat n as i {\n    product = product * (i + 1)\n}\n","falling-edge":"input signal = 0\nstate last = 1\noutput falling = last and not signal\nlast = signal\n","fibonacci":"a = 0\nb = 1\nrepeat 10 {\n    next = a + b\n    a = b\n    b = next\n}\nprint a\n","fir":"input sample: i8 = 40\nstate old = 0\nstate older = 0\noutput filtered = dot8([older, old, sample], [1, 2, 1]) / 4\nolder = old\nold = sample\n","fixed-average":"input a: q16 = 3.5\ninput b: q16 = 7.25\noutput midpoint = (a + b) / q16(2)\n","fixed-division":"input x: q16 = -5.25\noutput half = x / q16(2)\n","flags":"input ready: u8 = 1\ninput busy: u8 = 0\ninput fault: u8 = 1\ncheck ready \u003c= 1 and busy \u003c= 1 and fault \u003c= 1\noutput status: u8 = bor(bor(ready, shl(busy, 1)), shl(fault, 2))\n","float-filter":"input sensor = 24.5\nstate memory: f32 = 0.0\nmemory = memory * 0.75 + sensor * 0.25\noutput estimate = memory\n","gain-float":"input signal = 15.5\noutput amplified = signal * 1.25\n","gray-code":"input position: u8 = 37\noutput gray = bxor(position, shr(position, 1))\n","guard-divide":"input divisor = 0\noutput above = divisor != 0 and 100 / divisor > 3\n","high-pass":"input sample = 200\ntrack base = sample over 8\noutput detail = sample - base\n","hysteresis":"input temp = 37\nstate fan = 0\nif temp >= 35 {\n    fan = 1\n}\nif temp \u003c= 30 {\n    fan = 0\n}\noutput active = fan\n","integrator":"input error = 4\nstate total = 0\ntotal = total + error\noutput integral = total\n","left-shift":"input channel: u8 = 3\noutput select = shl(1, channel)\n","line-sensor":"input reflectance: u16 = 350\noutput dark = reflectance \u003c 400\n","mac":"input bias = 100\noutput accumulator = mac8(bias, -3, 5)\n","matrix-multiply":"a = [[1, 2], [3, 4]]\nb = [[5, 6], [7, 8]]\np = matmul(a, b)\noutput diagonal = at(p, 0) + at(p, 3)\n","matrix-vector":"matrix = [[1, 2, -1], [-2, 0, 4]]\nvector = [4, 3, 7]\nscores = matmul(matrix, vector)\noutput winner = argmax(scores)\n","maximum":"input left = 3\ninput right = 7\noutput peak = left\nif right > left {\n    peak = right\n}\n","median-three":"input a = 14\ninput b = 43\ninput c = 20\noutput median = a\nif (a \u003c= b and b \u003c= c) or (c \u003c= b and b \u003c= a) {\n    median = b\n}\nif (a \u003c= c and c \u003c= b) or (b \u003c= c and c \u003c= a) {\n    median = c\n}\n","millimeters":"input length = 1.5m\noutput mm = raw(length)\n","minimum":"input a = 17\ninput b = 12\noutput near = a\nif b \u003c a {\n    near = b\n}\n","nibbles":"input byte: u8 = 190\noutput upper = shr(byte, 4)\noutput lower = band(byte, 15)\n","pack-byte":"input high = 10\ninput low = 4\ncheck high \u003c= 15 and low \u003c= 15\noutput packed: u8 = bor(shl(high, 4), low)\n","pair":"struct Pair { left, right }\nfn center(pair) => (pair.left + pair.right) / 2\ninput left = 15cm\ninput right = 27cm\nsensors = Pair(left, right)\noutput midpoint = center(sensors)\n","parity":"input byte: u8 = 23\noutput parity = 0\nrepeat 8 as i {\n    parity = bxor(parity, band(shr(byte, i), 1))\n}\n","peak-hold":"input value = 93\nstate highest = 0\nif value > highest {\n    highest = value\n}\noutput peak = highest\n","pool-average":"patch = [[9, 6], [4, 1]]\noutput mean = sum(patch) / len(patch)\n","pool-max":"patch = [[4, 9], [7, 3]]\noutput peak = at(patch, argmax(patch))\n","popcount":"input word: u16 = 346\noutput count = 0\nrepeat 16 as i {\n    count = count + band(shr(word, i), 1)\n}\n","proportional":"input target = 60\ninput measured = 42\noutput drive = sat8((target - measured) * 6)\n","proximity":"input range = 90mm\noutput close = range \u003c 12cm\n","pulse-delay":"input time = 2ms\noutput edge = time + 350us\n","quantize":"input x = 3.25\noutput q: i8 = sat_i8(i32(x * 16.0))\n","ratio":"input total = 500\ninput passed = 479\ncheck total > 0\noutput rate = passed * 100 / total\n","relu":"x = [-4, 2, -8, 10]\noutput energy = sum(relu(x))\n","rescale":"input adc: u16 = 512\ncheck adc \u003c= 1023\noutput duty = adc * 255 / 1023\n","reverse-duty":"input duty: u8 = 70\noutput inverse: u8 = 255 - duty\n","rising-edge":"input button = 1\nstate last = 0\noutput rising = button and not last\nlast = button\n","rotation":"input heading = 370deg\noutput wrapped = heading % 360deg\n","sample-rate":"input period = 5ms\ncheck period > 0us\noutput hz = 1s / period\n","servo":"input angle = 90deg\ncheck angle >= 0deg and angle \u003c= 180deg\noutput width = 1000us + 1000us * raw(angle) / 180\n","set-bit":"input flags: u8 = 1\noutput enabled = bor(flags, 8)\n","signed-byte":"input byte: u8 = 240\noutput signed = byte\nif byte >= 128 {\n    signed = byte - 256\n}\n","slew":"input target = 12\nstate value = 0\nif value \u003c target {\n    value = value + 1\n} else {\n    if value > target {\n        value = value - 1\n    }\n}\noutput ramp = value\n","smooth-cm":"input distance = 35cm\ntrack mean = distance over 3\noutput alert = mean \u003c 10cm\n","speed":"input encoder = 30\nevery 20ms {\n    state last = 0\n    output ticks_per_s = (encoder - last) * 50\n    last = encoder\n}\n","square":"fn squared(x) => x * x\nprint squared(9)\n","steering":"input left = 21\ninput right = 45\noutput correction = sat_i8((right - left) * 2)\n","swap-bytes":"input word: u16 = 4660\noutput swapped = bor(shl(word, 8), shr(word, 8))\n","temperature":"input celsius = 25.0\noutput fahrenheit = celsius * 1.8 + 32.0\n","time-budget":"input spent = 750us\noutput left = 1ms - spent\n","timeout":"input age = 60ms\noutput stale = age > 50ms\n","toggle-bit":"input flags: u8 = 40\noutput toggled = bxor(flags, 8)\n","tracking-difference":"input value = 40\ntrack fast = value over 2\ntrack slow = value over 10\noutput change = fast - slow\n","triangle":"input count = 10\noutput total = 0\nrepeat count as i {\n    total = total + i + 1\n}\n","truncation":"input value = -3.75\noutput integer = i32(value)\n","two-layer":"x = [2, 6]\nhidden = relu(matmul([[1, 2], [-1, 1]], x))\noutput score = dot8(hidden, [4, -2])\n","valid-reading":"input valid = 0\ninput sensor = 255\noutput value = 0\nif valid {\n    value = sensor\n}\n","vector-matrix":"v = [4, -1]\nw = [[1, 3, 2], [4, 1, -1]]\ny = matmul(v, w)\noutput first = at(y, 0)\n","vector-sum":"v = [5, 8, 13]\noutput total = sum(v)\n","velocity-q":"input v: q16 = 2.5\noutput moved = v * q16(0.25)\n","voltage-window":"input rail = 3.3V\noutput good = rail >= 3100mV and rail \u003c= 3500mV\n","weighted-average":"input x = 20.0\ninput y = 30.0\noutput blend = x * 0.3 + y * 0.7\n"};
+const examples={"track":"input sample = 80\ntrack level = sample over 4\n","track-bn":"ইনপুট মান = ৮০\nমসৃণ ফল = মান ধাপে ৪\n","ai":"# Three normalized sensor readings and three action scores\ninput left: f32 = 0.75\ninput center: f32 = 0.25\ninput right: f32 = 0.5\nfeatures = [left, center, right]\nweights = [[2.0, -1.0, -1.0], [-1.0, 2.0, -1.0], [-1.0, -1.0, 2.0]]\nscores = dense(features, weights, [0.0, 0.0, 0.0])\nprobabilities = softmax(scores)\noutput choice = argmax(probabilities)\noutput confidence = at(probabilities, choice)\n","ai-bn":"# এই উদাহরণে ০ মানে বাম, ১ মানে মাঝখান, ২ মানে ডান\nইনপুট বাম: f32 = ০.৭৫\nইনপুট মধ্য: f32 = ০.২৫\nইনপুট ডান: f32 = ০.৫\nধরি মান = [বাম, মধ্য, ডান]\nওজন = [[২.০, -১.০, -১.০], [-১.০, ২.০, -১.০], [-১.০, -১.০, ২.০]]\nস্কোর = dense(মান, ওজন, [০.০, ০.০, ০.০])\nসম্ভাবনা = softmax(স্কোর)\nআউটপুট দিক = argmax(সম্ভাবনা)\nআউটপুট ফল = at(সম্ভাবনা, দিক)\n","imported":"# Generated by Rai. Inputs and outputs follow ONNX lane order.\ninput feature_0: f32 = 0.0\ninput feature_1: f32 = 0.0\ninput feature_2: f32 = 0.0\nlet layer_0 = [feature_0, feature_1, feature_2]\nlet layer_1 = dense(layer_0, [[1.0, 0.0, 0.0, -1.0, -0.0, -0.0], [0.0, 1.0, 0.0, -0.0, -1.0, -0.0], [0.0, 0.0, 1.0, -0.0, -0.0, -1.0]], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])\nlet layer_2 = relu(layer_1)\nlet layer_3 = matmul(layer_2, [[3.3002467, -1.6316644, -1.6685823], [-1.4762579, 3.0521288, -1.575871], [-1.5529037, -1.6260827, 3.1789863], [-2.1971285, 1.0974553, 1.0996732], [1.1494395, -2.3727214, 1.2232821], [0.9487949, 1.0864491, -2.035244]])\nlet layer_4 = add_bias(layer_3, [-0.034689814, 0.11033793, -0.075648114])\nlet layer_5 = softmax(layer_4)\noutput score_0: f32 = at(layer_5, 0)\noutput score_1: f32 = at(layer_5, 1)\noutput score_2: f32 = at(layer_5, 2)\noutput prediction = argmax(layer_5)\n","low-precision":"input x: f32 = 0.7\nrounded = half([x, -0.35, 0.0625])\npacked = quantize(rounded, 0.125)\ndecoded = dequantize(packed, 0.125)\noutput binary16 = at(rounded, 0)\noutput code: i8 = at(packed, 0)\noutput restored = at(decoded, 0)\n","dense-int8":"input left: i8 = 6\ninput center: i8 = 3\ninput right: i8 = 2\nlayer = dense([left, center, right], [[2, -1], [-1, 2], [1, 1]], [3, 0])\noutput action = argmax(layer)\noutput score = at(layer, action)\n","rover":"use motion\n\nstruct Reading { distance, valid }\nenum Mode { Stop, Drive }\n\ninput distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    sample = Reading(distance, valid)\n    output pwm: u8 = motion.enabled(sample.valid, motion.duty(sample.distance, 15cm))\n    output mode: u8 = Mode.Stop\n    if pwm > 0 {\n        mode = Mode.Drive\n    }\n    check sample.valid == 1 or pwm == 0\n}\n","rover-bn":"ব্যবহার motion\n\nগঠন রিডিং { দূরত্ব, সচল }\nতালিকা দশা { থামো, চলো }\n\nইনপুট দূরত্ব: u16 = ৪২cm\nইনপুট সচল: u8 = ১\nপ্রতি ১০ms {\n    নমুনা = রিডিং(দূরত্ব, সচল)\n    আউটপুট গতি: u8 = motion.enabled(নমুনা.সচল, motion.duty(নমুনা.দূরত্ব, ১৫cm))\n    আউটপুট অবস্থা: u8 = দশা.থামো\n    যদি গতি > ০ {\n        অবস্থা = দশা.চলো\n    }\n    যাচাই নমুনা.সচল == ১ অথবা গতি == ০\n}\n","robot":"input distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    output pwm: u8 = 0\n    if valid == 1 and distance > 15cm {\n        pwm = sat8(raw(distance - 15cm) / 2)\n    }\n    check valid == 1 or pwm == 0\n}\n","classifier":"# Three sensor features and three class scores\ninput left: i8 = 24\ninput center: i8 = 5\ninput right: i8 = 3\nx = [left, center, right]\nweights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]\nscores = relu(matmul(weights, x))\noutput direction = argmax(scores)\noutput peak_score = at(scores, direction)\n","neuron":"input x0: i8 = 12\ninput x1: i8 = -4\ninput x2: i8 = 7\ninput bias: i16 = 3\nx = [x0, x1, x2]\nw = [2, -3, 4]\noutput activation: i8 = sat_i8(dot8(x, w) + bias)\n","hello":"price = 25\nquantity = 4\nprint price * quantity\n","motor":"input distance_cm: u16 = 42\ninput gain: u8 = 5\noutput pwm: u8 = 0\nif distance_cm > 15 {\n    set pwm = sat8((distance_cm - 15) * gain)\n}\ncheck distance_cm > 15 or pwm == 0\n","bangla":"ইনপুট দূরত্ব: u16 = ৪২\nআউটপুট গতি: u8 = ০\nযদি দূরত্ব > ১৫ {\n    বদলাও গতি = sat8((দূরত্ব - ১৫) * ৫)\n}\nদেখাও গতি\n","fixed":"input demand: q16 = 12.5\ngain = q16(0.25)\noutput scaled: q16 = demand * gain\n","pulse":"input count: u8 = 4\ncheck count \u003c= 8\nfn bit(n) => shl(1, n)\noutput mask: u8 = 0\nrepeat count as i {\n    mask = bor(mask, bit(i))\n    trace mask\n}\n","filter":"input sample: u8 = 80\nstate level: u8 = 0\nstate carry = 0\nmix = level * 3 + sample + carry\nlevel = mix / 4\ncarry = mix % 4\noutput filtered: u8 = level\n","voltage":"input raw_adc: u16 = 2048\ncheck raw_adc \u003c 4096\noutput volts: f32 = f32(raw_adc) * 3.3 / 4095.0\n","absolute":"input error = -25\noutput magnitude = error\nif error \u003c 0 {\n    magnitude = -error\n}\n","average":"input left = 40\ninput right = 72\noutput midpoint = (left + right) / 2\n","bangla-function":"ফাংশন দ্বিগুণ(মান) => মান * ২\nদেখাও দ্বিগুণ(২১)\n","bangla-loop":"ধরি মোট = ০\nবার ৫ হিসেবে মান {\n    বদলাও মোট = মোট + মান\n}\nদেখাও মোট\n","bangla-temp":"ইনপুট তাপ = ৩৩\nযদি তাপ > ৩০ {\n    দেখাও ১\n} নাহলে {\n    দেখাও ০\n}\n","bangla-timer":"প্রতি ২০ms {\n    স্মৃতি গণনা = ০\n    গণনা = গণনা + ১\n    দেখাও গণনা\n}\n","bangla-vector":"ধরি ওজন = [১, ২, ৩]\nদেখাও dot8(ওজন, [৪, ৫, ৬])\n","battery":"input cell = 3900mV\noutput low = cell \u003c 3.6V\n","between":"input temp = 23\noutput in_range = temp >= 18 and temp \u003c= 28\n","binary-class":"input x: i8 = -3\ninput y: i8 = 12\noutput decision = dot8([x, y], [2, 1]) > 0\n","blink":"every 500ms {\n    state led = 0\n    led = not led\n    output on = led\n}\n","brightness":"input value: u8 = 150\noutput gamma2 = value * value / 255\n","celsius":"input fahrenheit = 68.0\noutput celsius = (fahrenheit - 32.0) / 1.8\n","clear-bit":"input flags: u8 = 255\noutput clear = band(flags, 251)\n","clip":"use signal\ninput reading = 280\noutput bounded: u8 = signal.clip(reading, 0, 255)\n","convolution":"pixels = [2, 3, 4, 1, 7, 2, 3, 0, 5]\nkernel = [0, -1, 0, -1, 4, -1, 0, -1, 0]\noutput response = dot8(pixels, kernel)\n","counter":"state count = 0\ncount = count + 1\noutput ticks = count\n","dead-zone":"input stick: i8 = -4\noutput drive = stick\nif stick > -8 and stick \u003c 8 {\n    drive = 0\n}\n","debounce":"input button = 1\nstate held = 0\nif button {\n    held = sat8(held + 1)\n} else {\n    held = 0\n}\noutput down = held >= 3\n","delay-one":"input sample = 16\nstate last = 0\noutput delayed = last\nlast = sample\n","dequantize":"input q: i8 = -32\noutput value = f32(q) / 16.0\n","derivative":"input position = 24\nstate previous = 0\noutput delta = position - previous\nprevious = position\n","differential-drive":"input speed = 99\ninput turn = 26\noutput left = sat8(speed - turn)\noutput right = sat8(speed + turn)\n","distance":"input gap = 26cm\noutput margin = gap - 120mm\n","divider":"input supply = 5V\noutput half = supply / 2\n","divider-clock":"state phase = 0\nphase = (phase + 1) % 8\noutput pulse = phase == 0\n","dot-product":"v = [1, 2, 3, 4]\noutput dot = dot8(v, [-1, 0, 1, 2])\n","drift":"input sample = 132\ninput bias = 126\noutput corrected = sample - bias\n","duty":"input percent = 60pct\ncheck percent >= 0pct and percent \u003c= 100pct\noutput pwm = raw(percent) * 255 / 100\n","energy":"samples = [1, -2, 3, -4]\noutput energy = dot8(samples, samples)\n","even":"input wheel_ticks = 44\noutput is_even = wheel_ticks % 2 == 0\n","factorial":"input n = 6\ncheck n >= 0 and n \u003c= 12\noutput product = 1\nrepeat n as i {\n    product = product * (i + 1)\n}\n","falling-edge":"input signal = 0\nstate last = 1\noutput falling = last and not signal\nlast = signal\n","fibonacci":"a = 0\nb = 1\nrepeat 10 {\n    next = a + b\n    a = b\n    b = next\n}\nprint a\n","fir":"input sample: i8 = 40\nstate old = 0\nstate older = 0\noutput filtered = dot8([older, old, sample], [1, 2, 1]) / 4\nolder = old\nold = sample\n","fixed-average":"input a: q16 = 3.5\ninput b: q16 = 7.25\noutput midpoint = (a + b) / q16(2)\n","fixed-division":"input x: q16 = -5.25\noutput half = x / q16(2)\n","flags":"input ready: u8 = 1\ninput busy: u8 = 0\ninput fault: u8 = 1\ncheck ready \u003c= 1 and busy \u003c= 1 and fault \u003c= 1\noutput status: u8 = bor(bor(ready, shl(busy, 1)), shl(fault, 2))\n","float-filter":"input sensor = 24.5\nstate memory: f32 = 0.0\nmemory = memory * 0.75 + sensor * 0.25\noutput estimate = memory\n","gain-float":"input signal = 15.5\noutput amplified = signal * 1.25\n","gray-code":"input position: u8 = 37\noutput gray = bxor(position, shr(position, 1))\n","guard-divide":"input divisor = 0\noutput above = divisor != 0 and 100 / divisor > 3\n","high-pass":"input sample = 200\ntrack base = sample over 8\noutput detail = sample - base\n","hysteresis":"input temp = 37\nstate fan = 0\nif temp >= 35 {\n    fan = 1\n}\nif temp \u003c= 30 {\n    fan = 0\n}\noutput active = fan\n","integrator":"input error = 4\nstate total = 0\ntotal = total + error\noutput integral = total\n","left-shift":"input channel: u8 = 3\noutput select = shl(1, channel)\n","line-sensor":"input reflectance: u16 = 350\noutput dark = reflectance \u003c 400\n","mac":"input bias = 100\noutput accumulator = mac8(bias, -3, 5)\n","matrix-multiply":"a = [[1, 2], [3, 4]]\nb = [[5, 6], [7, 8]]\np = matmul(a, b)\noutput diagonal = at(p, 0) + at(p, 3)\n","matrix-vector":"matrix = [[1, 2, -1], [-2, 0, 4]]\nvector = [4, 3, 7]\nscores = matmul(matrix, vector)\noutput winner = argmax(scores)\n","maximum":"input left = 3\ninput right = 7\noutput peak = left\nif right > left {\n    peak = right\n}\n","median-three":"input a = 14\ninput b = 43\ninput c = 20\noutput median = a\nif (a \u003c= b and b \u003c= c) or (c \u003c= b and b \u003c= a) {\n    median = b\n}\nif (a \u003c= c and c \u003c= b) or (b \u003c= c and c \u003c= a) {\n    median = c\n}\n","millimeters":"input length = 1.5m\noutput mm = raw(length)\n","minimum":"input a = 17\ninput b = 12\noutput near = a\nif b \u003c a {\n    near = b\n}\n","nibbles":"input byte: u8 = 190\noutput upper = shr(byte, 4)\noutput lower = band(byte, 15)\n","pack-byte":"input high = 10\ninput low = 4\ncheck high \u003c= 15 and low \u003c= 15\noutput packed: u8 = bor(shl(high, 4), low)\n","pair":"struct Pair { left, right }\nfn center(pair) => (pair.left + pair.right) / 2\ninput left = 15cm\ninput right = 27cm\nsensors = Pair(left, right)\noutput midpoint = center(sensors)\n","parity":"input byte: u8 = 23\noutput parity = 0\nrepeat 8 as i {\n    parity = bxor(parity, band(shr(byte, i), 1))\n}\n","peak-hold":"input value = 93\nstate highest = 0\nif value > highest {\n    highest = value\n}\noutput peak = highest\n","pool-average":"patch = [[9, 6], [4, 1]]\noutput mean = sum(patch) / len(patch)\n","pool-max":"patch = [[4, 9], [7, 3]]\noutput peak = at(patch, argmax(patch))\n","popcount":"input word: u16 = 346\noutput count = 0\nrepeat 16 as i {\n    count = count + band(shr(word, i), 1)\n}\n","proportional":"input target = 60\ninput measured = 42\noutput drive = sat8((target - measured) * 6)\n","proximity":"input range = 90mm\noutput close = range \u003c 12cm\n","pulse-delay":"input time = 2ms\noutput edge = time + 350us\n","quantize":"input x = 3.25\noutput q: i8 = sat_i8(i32(x * 16.0))\n","ratio":"input total = 500\ninput passed = 479\ncheck total > 0\noutput rate = passed * 100 / total\n","relu":"x = [-4, 2, -8, 10]\noutput energy = sum(relu(x))\n","rescale":"input adc: u16 = 512\ncheck adc \u003c= 1023\noutput duty = adc * 255 / 1023\n","reverse-duty":"input duty: u8 = 70\noutput inverse: u8 = 255 - duty\n","rising-edge":"input button = 1\nstate last = 0\noutput rising = button and not last\nlast = button\n","rotation":"input heading = 370deg\noutput wrapped = heading % 360deg\n","sample-rate":"input period = 5ms\ncheck period > 0us\noutput hz = 1s / period\n","servo":"input angle = 90deg\ncheck angle >= 0deg and angle \u003c= 180deg\noutput width = 1000us + 1000us * raw(angle) / 180\n","set-bit":"input flags: u8 = 1\noutput enabled = bor(flags, 8)\n","signed-byte":"input byte: u8 = 240\noutput signed = byte\nif byte >= 128 {\n    signed = byte - 256\n}\n","slew":"input target = 12\nstate value = 0\nif value \u003c target {\n    value = value + 1\n} else {\n    if value > target {\n        value = value - 1\n    }\n}\noutput ramp = value\n","smooth-cm":"input distance = 35cm\ntrack mean = distance over 3\noutput alert = mean \u003c 10cm\n","speed":"input encoder = 30\nevery 20ms {\n    state last = 0\n    output ticks_per_s = (encoder - last) * 50\n    last = encoder\n}\n","square":"fn squared(x) => x * x\nprint squared(9)\n","steering":"input left = 21\ninput right = 45\noutput correction = sat_i8((right - left) * 2)\n","swap-bytes":"input word: u16 = 4660\noutput swapped = bor(shl(word, 8), shr(word, 8))\n","temperature":"input celsius = 25.0\noutput fahrenheit = celsius * 1.8 + 32.0\n","time-budget":"input spent = 750us\noutput left = 1ms - spent\n","timeout":"input age = 60ms\noutput stale = age > 50ms\n","toggle-bit":"input flags: u8 = 40\noutput toggled = bxor(flags, 8)\n","tracking-difference":"input value = 40\ntrack fast = value over 2\ntrack slow = value over 10\noutput change = fast - slow\n","triangle":"input count = 10\noutput total = 0\nrepeat count as i {\n    total = total + i + 1\n}\n","truncation":"input value = -3.75\noutput integer = i32(value)\n","two-layer":"x = [2, 6]\nhidden = relu(matmul([[1, 2], [-1, 1]], x))\noutput score = dot8(hidden, [4, -2])\n","valid-reading":"input valid = 0\ninput sensor = 255\noutput value = 0\nif valid {\n    value = sensor\n}\n","vector-matrix":"v = [4, -1]\nw = [[1, 3, 2], [4, 1, -1]]\ny = matmul(v, w)\noutput first = at(y, 0)\n","vector-sum":"v = [5, 8, 13]\noutput total = sum(v)\n","velocity-q":"input v: q16 = 2.5\noutput moved = v * q16(0.25)\n","voltage-window":"input rail = 3.3V\noutput good = rail >= 3100mV and rail \u003c= 3500mV\n","weighted-average":"input x = 20.0\ninput y = 30.0\noutput blend = x * 0.3 + y * 0.7\n"};
 'use strict';
 const $ = (id) => document.getElementById(id),
   code = $('code'),
@@ -2389,6 +2799,9 @@ const title = (k) =>
   ({
     track: lang('Two-line filter', 'দুই লাইনের ফিল্টার'),
     'track-bn': 'বাংলা ফিল্টার',
+    imported: lang('Sensor classifier · ONNX', 'সেন্সর শ্রেণিবিন্যাস · ONNX'),
+    ai: 'Dense + Softmax',
+    'ai-bn': 'বাংলা শ্রেণিবিন্যাস',
     classifier: lang('INT8 classifier', 'INT8 শ্রেণিবিন্যাস'),
     rover: lang('Rover · modules', 'রোভার · মডিউল'),
     'rover-bn': 'বাংলা রোভার',
@@ -2412,7 +2825,11 @@ function paint() {
         el(
           'span',
           t.raw,
-          /^(dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(t.k) ? 'fn' : t.t,
+          /^(half|softmax|quantize|dequantize|dense|add_bias|dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(
+            t.k,
+          )
+            ? 'fn'
+            : t.t,
         ),
       );
       end = t.end;
@@ -2531,7 +2948,37 @@ function render(commit) {
       row.append(el('span', k), el('strong', v));
       root.append(row);
     };
-    for (const port of res.ports) {
+    const model = id === 'imported' && code.value === examples.imported;
+    if (model) {
+      const names = bn ? ['বাম', 'মাঝ', 'ডান'] : ['Left', 'Center', 'Right'];
+      const card = el('section', null, 'scores');
+      card.setAttribute('aria-label', lang('Model scores', 'মডেলের স্কোর'));
+      const best = res.ports[3].value;
+      const title = el('div', null, 'row spread');
+      title.append(el('strong', lang('Prediction', 'অনুমান')), el('b', names[best] + ' · ' + best));
+      card.append(title);
+      for (let i = 0; i < 3; i++) {
+        const val = res.ports[i].value;
+        const row = el('div', null, 'scoreRow' + (i === best ? ' winner' : ''));
+        const bar = el('div', null, 'trackbar'),
+          fill = el('div');
+        fill.style.width = 100 * val + '%';
+        bar.append(fill);
+        row.append(el('span', names[i]), bar, el('b', (100 * val).toFixed(2) + '%'));
+        card.append(row);
+      }
+      card.append(
+        el(
+          'small',
+          lang(
+            'Three simulated sensors · 1,024 training samples',
+            'তিনটি কৃত্রিম সেন্সর · ১,০২৪টি প্রশিক্ষণ নমুনা',
+          ),
+        ),
+      );
+      root.append(card);
+    }
+    for (const port of model ? [] : res.ports) {
       const card = el('div', null, 'card'),
         row = el('div', null, 'row spread');
       row.append(
@@ -2593,13 +3040,20 @@ function controls() {
     slider.setAttribute('aria-label', 'Adjust ' + x.name);
     box.type = 'number';
     box.step = slider.step = ['f32', 'q16'].includes(x.type) ? '0.01' : '1';
-    box.value = x.initial;
-    values[x.name] = x.initial;
+    values[x.name] ??= x.initial;
+    box.value = values[x.name];
     const low = x.type.startsWith('u') ? 0 : -128,
       hi = x.type === 'i8' ? 127 : x.type === 'u8' ? 255 : Math.max(255, 2 * Math.abs(x.initial));
     slider.min = Math.min(low, x.initial);
     slider.max = hi;
-    slider.value = x.initial;
+    const demo = id === 'imported' && code.value === examples.imported;
+    if (demo || id === 'ai' || id === 'ai-bn') {
+      slider.min = Math.min(-1, x.initial);
+      slider.max = Math.max(1, x.initial);
+    }
+    if (demo)
+      label.textContent = (bn ? ['বাম', 'মাঝ', 'ডান'] : ['Left', 'Center', 'Right'])[i] + ' · ' + i;
+    slider.value = values[x.name];
     slider.oninput = () => {
       box.value = slider.value;
       values[x.name] = slider.valueAsNumber;
@@ -2613,6 +3067,23 @@ function controls() {
     row.append(label, slider, box);
     root.append(row);
   });
+  if (id === 'imported' && code.value === examples.imported) {
+    const options = el('div', null, 'presets');
+    (bn ? ['বাম', 'মাঝ', 'ডান'] : ['Left', 'Center', 'Right']).forEach((name, k) => {
+      const button = el('button', name);
+      button.onclick = () => {
+        info.inputs.forEach((x, i) => {
+          const v = i === k ? 0.85 : 0.1;
+          values[x.name] = v;
+          $('port' + i).value = v;
+          root.querySelectorAll('input[type="range"]')[i].value = v;
+        });
+        render(true);
+      };
+      options.append(button);
+    });
+    root.append(options);
+  }
 }
 const svg = (type, attrs, txt) => {
   const n = document.createElementNS('http://www.w3.org/2000/svg', type);
@@ -2789,6 +3260,15 @@ function lesson() {
       'ধাপে ৪ মানে কী?',
       'নতুন মানের এক ভাগের সঙ্গে আগের ফলের তিন ভাগ মেলে। Strong চাপলে ধাপে ৮ হবে। সবুজ রেখার পরিবর্তন দেখো।',
     ],
+    imported: [
+      lang('Which reading is largest?', 'কোন সেন্সরের মান বেশি?'),
+      lang(
+        'Choose a preset or move a slider. The network learned to identify the strongest signal. At equal readings, the scores can still differ.',
+        'যেকোনো দিক বেছে নাও বা স্লাইডার সরাও। মডেলটি সবচেয়ে বড় মান চিনতে শিখেছে। সব ইনপুট সমান হলেও স্কোর আলাদা হতে পারে।',
+      ),
+    ],
+    ai: ['Change the prediction', 'Raise right to 1.0. The winning class should move from 0 to 2.'],
+    'ai-bn': ['ফলাফল বদলাও', 'ডান ইনপুট ১ করলে দিক ০ থেকে ২ হবে।'],
     rover: [
       'How does a module work?',
       'Set valid to 0. The motion module turns duty off, so mode changes from Drive (1) to Stop (0). Open C99 to see the scratch budget.',
@@ -2941,7 +3421,7 @@ $('file').onchange = async (e) => {
     alert(e.message);
   }
 };
-$('roverQuick').onclick = () => openExample(bn ? 'rover-bn' : 'rover');
+$('aiQuick').onclick = () => openExample('imported');
 if (!location.pathname.endsWith('Rai-Playground.html')) $('reference').href = './language.md';
 $('guide').onclick = () => {
   stop();
@@ -2953,7 +3433,7 @@ function translate() {
   for (const [key, list] of Object.entries({
     lang: ['বাংলা', 'English'],
     guide: ['Guide', 'গাইড'],
-    roverQuick: ['Try Rover', 'রোভার চালাও'],
+    aiQuick: ['Try AI', 'AI চালাও'],
     open: ['Open', 'খোলো'],
     save: ['Save', 'রাখো'],
     fmt: ['Format', 'সাজাও'],
@@ -2975,12 +3455,19 @@ function translate() {
 $('lang').onclick = () => {
   bn = !bn;
   translate();
+  if (id === 'imported' && code.value === examples.imported && !dirty && vm) {
+    $('example').value = id;
+    lesson();
+    controls();
+    render(false);
+    return;
+  }
   openExample(
     (bn
-      ? { track: 'track-bn', motor: 'bangla', rover: 'rover-bn' }
-      : { 'track-bn': 'track', bangla: 'motor', 'rover-bn': 'rover' })[id] || id,
+      ? { ai: 'ai-bn', track: 'track-bn', motor: 'bangla', rover: 'rover-bn' }
+      : { 'ai-bn': 'ai', 'track-bn': 'track', bangla: 'motor', 'rover-bn': 'rover' })[id] || id,
   );
 };
 translate();
-openExample('track');
+openExample('imported');
 </script></body></html>

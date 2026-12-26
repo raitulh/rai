@@ -1,3 +1,10 @@
+# Rai 0.5.0-alpha.1
+
+- [AI inference](docs/phase-6.md) with FP32 tensors, dense layers, softmax, binary16 rounding and symmetric INT8 quantization.
+- Optional ONNX conversion for small sequential graphs. Includes a trained synthetic example, source and parity tests.
+- Forward derivatives for straight-line FP32 code, per-matrix WebGPU export and an optional synchronous C adapter for INT8 products.
+- New English and Bengali demos in the offline playground. Existing runtime inputs called bias and half still work.
+
 # Rai 0.4.0-alpha.1
 
 - [Phase 5](docs/phase-5.md) adds local function libraries, built-in motion and signal modules, value structs and integer enums.

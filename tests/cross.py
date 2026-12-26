@@ -121,7 +121,16 @@ def emulate(file, thumb):
 
 with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
-    for name in [*checks, "voltage", "neuron", "pulse", "track-bn", "filter"]:
+    for name in [
+        *checks,
+        "dense-int8",
+        "low-precision",
+        "voltage",
+        "neuron",
+        "pulse",
+        "track-bn",
+        "filter",
+    ]:
         dest = directory / (name + ".c")
         subprocess.run(
             ["node", "rai.js", "c", "examples/" + name + ".rai", dest], check=True
@@ -143,7 +152,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ]
         for f in sorted(directory.glob("*.c")):
             subprocess.run([*cmd, "-c", f, "-o", directory / "kernel.o"], check=True)
-        print(target, "10 object builds", flush=True)
+        print(target, "12 object builds", flush=True)
         if target.startswith(("thumb", "riscv", "wasm")):
             for name, args in checks.items():
                 f = directory / "test.src"

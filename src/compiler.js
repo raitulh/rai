@@ -17,6 +17,12 @@ const arity = new Map(
     bxor: 2,
     shl: 2,
     shr: 2,
+    dense: 3,
+    add_bias: 2,
+    softmax: 1,
+    half: 1,
+    quantize: 2,
+    dequantize: 2,
     dot8: 2,
     matmul: 2,
     relu: 1,
@@ -186,24 +192,27 @@ function compile(src, options = {}) {
         fail(at, 'Use a rectangular tensor with 1 to 4096 lanes.');
       const shape = matrix ? [rows.length, cols] : [cols],
         flat = rows.flatMap((row) => row.args);
-      const r = alloc(at, 'i32', '', shape);
-      if (
-        flat.every(
-          (x) =>
-            (x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num')) &&
-            !(x.kind === 'num' ? x : x.x).dim &&
-            !(x.kind === 'num' ? x : x.x).real,
-        )
-      ) {
-        const values = flat.map((x) => fit(x.kind === 'num' ? x.value : -x.x.value, 'i32', x.at));
-        emit(at, 'data', r, [], { values });
-      } else
-        emit(
-          at,
-          'pack',
-          r,
-          flat.map((x) => integer(ev(x), x.at)),
-        );
+      const constant = flat.every(
+        (x) => x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num'),
+      );
+      if (constant) {
+        const values = flat.map((x) => {
+          const val = x.kind === 'num' ? x : x.x;
+          if (val.dim) fail(val.at, 'Tensor lanes must be dimensionless.');
+          return { value: x.kind === 'num' ? val.value : -val.value, real: !!val.real };
+        });
+        if (values.some((x) => x.real !== values[0].real))
+          fail(at, 'Use one numeric type in a tensor. Write 1.0 for an f32 lane.');
+        const type = values[0].real ? 'f32' : 'i32';
+        const r = alloc(at, type, '', shape);
+        emit(at, 'data', r, [], { values: values.map((x) => encode(x.value, type, at)) });
+        return r;
+      }
+      const parts = flat.map(read);
+      if (parts.some((x) => x.dim || x.type !== parts[0].type || !['i32', 'f32'].includes(x.type)))
+        fail(at, 'Tensor lanes must all be unitless i32 or all f32.');
+      const r = alloc(at, parts[0].type, '', shape);
+      emit(at, 'pack', r, parts);
       return r;
     }
     const fn = functions.get(id),
@@ -235,7 +244,44 @@ function compile(src, options = {}) {
       if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
       return compute(at, id === 'raw' ? 'raw' : 'cast', args, id === 'raw' ? a.type : id);
     }
-    if (['matmul', 'dot8'].includes(id)) {
+    if (['half', 'quantize', 'dequantize'].includes(id)) {
+      if (a.fields || a.dim || a.type !== (id === 'dequantize' ? 'i32' : 'f32'))
+        fail(
+          at,
+          id + ' expects unitless ' + (id === 'dequantize' ? 'integer' : 'f32') + ' values.',
+        );
+      if (b) {
+        scalar(b, at);
+        if (b.type !== 'f32' || b.dim || b.value <= 0) fail(at, 'Use a positive f32 scale.');
+      }
+      const r = alloc(at, id === 'quantize' ? 'i32' : 'f32', '', a.shape);
+      emit(at, id, r, args, { cost: (a.count || 1) * (id === 'half' ? 32 : 2) });
+      return r;
+    }
+    if (id === 'softmax') {
+      if (a.shape?.length !== 1 || a.type !== 'f32') fail(at, 'softmax expects an f32 vector.');
+      const r = alloc(at, 'f32', '', a.shape);
+      emit(at, id, r, args, { cost: a.count * 4 });
+      return r;
+    }
+    function bias(x, v) {
+      if (
+        x.shape?.length !== 1 ||
+        v.shape?.length !== 1 ||
+        v.type !== x.type ||
+        v.count !== x.count
+      )
+        fail(at, 'Bias must match the output vector width and type.');
+      const r = alloc(at, x.type, '', x.shape);
+      emit(at, 'bias', r, [x, v]);
+      return r;
+    }
+    if (id === 'add_bias') return bias(a, b);
+    if (['matmul', 'dot8', 'dense'].includes(id)) {
+      if (id === 'dense' && (a.shape?.length !== 1 || b.shape?.length !== 2))
+        fail(at, 'dense expects a vector, an input-by-output matrix and a bias vector.');
+      if (a.type !== b.type || (id === 'dot8' && a.type !== 'i32'))
+        fail(at, 'Use matching tensor types. dot8 accepts integer vectors only.');
       if (!a.shape || !b.shape || a.shape.at(-1) !== b.shape[0])
         fail(at, 'Tensor shapes must align.');
       const m = a.shape.length === 1 ? 1 : a.shape[0],
@@ -244,10 +290,11 @@ function compile(src, options = {}) {
       if (id === 'dot8' && (a.shape.length !== 1 || b.shape.length !== 1))
         fail(at, 'dot8 needs two vectors.');
       const outShape = a.shape.slice(0, -1).concat(b.shape.slice(1));
-      const r = alloc(at, 'i32', '', outShape.length ? outShape : null);
+      const r = alloc(at, a.type, '', outShape.length ? outShape : null);
       emit(at, 'matmul', r, args, { m, k, cols, cost: m * k * cols });
-      return r;
+      return id === 'dense' ? bias(r, args[2]) : r;
     }
+    if (id === 'relu' && !a.shape && a.type === 'f32') return compute(at, 'relu', args, 'f32');
     if (['at', 'len', 'sum', 'argmax'].includes(id) || (id === 'relu' && a.shape)) {
       if (!a.shape) fail(at, 'Expected a vector or matrix.');
       if (id === 'len') return literal(at, a.count);
@@ -256,7 +303,7 @@ function compile(src, options = {}) {
         if (b.value !== undefined && (b.value < 0 || b.value >= a.count))
           fail(at, 'Lane index outside tensor.');
       }
-      const r = alloc(at, 'i32', '', id === 'relu' ? a.shape : null);
+      const r = alloc(at, id === 'argmax' ? 'i32' : a.type, '', id === 'relu' ? a.shape : null);
       emit(at, id, r, args, { cost: id === 'at' ? 1 : a.count });
       return r;
     }
@@ -269,7 +316,10 @@ function compile(src, options = {}) {
         read = (x) => scalar(evaluate(x, env), x.at),
         exists = () =>
           env.has(id) ||
-          arity.has(id) ||
+          (arity.has(id) &&
+            (n.kind === 'fn' ||
+              n.kind === 'struct' ||
+              !['half', 'dense', 'softmax', 'quantize', 'dequantize', 'add_bias'].includes(id))) ||
           functions.has(id) ||
           imports.has(id) ||
           records.has(id) ||

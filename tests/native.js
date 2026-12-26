@@ -24,7 +24,7 @@ function execute(code, args = []) {
   const f = path.join(dir, 'kernel.c'),
     out = path.join(dir, 'prog');
   fs.writeFileSync(f, code);
-  execFileSync(cc, [...flags, f, '-o', out], { timeout: 30000 });
+  execFileSync(cc, [...flags, f, '-lm', '-o', out], { timeout: 30000 });
   return execFileSync(out, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -62,6 +62,44 @@ try {
     }
   }
   console.log('C99 host builds and default outputs matched for ' + files.length + ' examples.');
+  execute(
+    '#define RAI_ACCEL_I8 test_accel\n' +
+      rai.emitC(read('dense-int8')) +
+      `
+static int abort_call;
+int32_t test_accel(const RaiSlot *x,const RaiSlot *w,RaiSlot *y,uint32_t m,uint32_t k,uint32_t n) {
+    if(abort_call)return 1;
+    for(uint32_t i=0;i<m;i++)for(uint32_t j=0;j<n;j++){
+        int32_t s=0;
+        for(uint32_t t=0;t<k;t++)s+=x[i*k+t].i*w[t*n+j].i;
+        y[i*n+j].i=s;
+    }
+    return 0;
+}
+int main(void){
+    RaiInputs in=RAI_DEFAULT_INPUTS;
+    RaiOutputs out={0};
+    if(rai_step(&in,&out)||out.p0_action!=0||out.p1_score!=14)return 1;
+    abort_call=1;
+    if(rai_step(&in,&out)<=0||out.p1_score!=14)return 2;
+    return 0;
+}
+`,
+  );
+  test(
+    'input x:f32=1.0\noutput q=quantize(x,1.0)\noutput rounded=half(x)',
+    `
+    for(int i=-256;i<256;i++){
+      in.p0_x=i+0.5f;
+      int y=i+(i%2!=0);
+      if(y>127)y=127;
+      if(y<-128)y=-128;
+      if(rai_step(&in,&out)||out.p0_q!=y||out.p1_rounded!=in.p0_x)return 1;
+    }
+    in.p0_x=65520.0f;
+    if(rai_step(&in,&out)<=0)return 2;
+  `,
+  );
   test(
     read('motor'),
     `for(unsigned d=0;d<65536;d++)for(unsigned g=0;g<256;g++){

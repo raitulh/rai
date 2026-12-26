@@ -89,6 +89,7 @@ function build(p, dest, { kind = 'build', llvm = false } = {}) {
         ...(useLLVM ? ['-O2'] : flags),
         ...(exec ? [] : ['-c']),
         useLLVM ? ir : source,
+        ...(exec && p.ops.some((o) => o.op === 'softmax') ? ['-lm'] : []),
         '-o',
         out,
       ]);

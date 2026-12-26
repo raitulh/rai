@@ -1,4 +1,6 @@
-# Rai 0.3 · Language reference
+# Rai 0.5 alpha · Language reference
+
+[Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
 
 A source file describes one tick. The host supplies readings and a state object. The tick runs statements in order. Successful ticks commit new state and outputs together. A failure reports a one-based line and leaves the prior values intact. A tick does not sleep.
 
@@ -66,11 +68,11 @@ Integer arithmetic is promoted to checked i32. Integer and fixed-point division 
 
 All quantities are stored as whole base units. `1.2cm` becomes 12 mm. `42cm` cannot fit in a u8 because 420 exceeds 255. Add, compare or assign only matching dimensions. Multiply by a scalar, divide by a scalar, or divide matching units for an integer ratio. Use `raw(x)` to explicitly remove the dimension. Percent uses `pct` to keep `%` as remainder.
 
-## Tensors
+## Tensors\n\nSee [AI inference](phase-6.md) for dense layers, FP32, quantization, automatic differentiation and ONNX conversion.
 
-Use rectangular row-major integer vectors and matrices. Local tensors are immutable snapshots. Ports are scalar. `at(tensor, index)` uses a checked, zero-based flat index. `len` counts lanes, `sum` checks i32 accumulation, `argmax` returns the first maximum's flat index and `relu` replaces negatives with zero.
+Use rectangular row-major integer or FP32 vectors and matrices. Local tensors are immutable snapshots. Ports are scalar. `at(tensor, index)` uses a checked, zero-based flat index. `len` counts lanes, `sum` checks i32 accumulation, `argmax` returns the first maximum's flat index and `relu` replaces negatives with zero.
 
-`matmul(a, b)` accepts vector/vector, matrix/vector, vector/matrix and matrix/matrix shapes with matching inner dimensions. Inputs must fit signed INT8, accumulation uses signed i32. `dot8` accepts two vectors only. `mac8(acc, x, y)` adds one signed INT8 product. Clamp intermediate values explicitly if they are outside the next layer's range. The example weights are illustrative.
+`matmul(a, b)` accepts vector/vector, matrix/vector, vector/matrix and matrix/matrix shapes with matching inner dimensions. Integer inputs must fit signed INT8 and use i32 accumulation. FP32 tensors require matching FP32 operands and use FP32 products and sums. `dot8` accepts two vectors only. `mac8(acc, x, y)` adds one signed INT8 product. Clamp intermediate values explicitly if they are outside the next layer's range. The example weights are illustrative.
 
 `band`, `bor`, `bxor` take unsigned 16-bit values. `shl` and `shr` use an unsigned 16-bit operand and a shift of 0 through 15, dropping bits outside the word.
 
@@ -78,6 +80,7 @@ Use rectangular row-major integer vectors and matrices. Local tensors are immuta
 
 | English | বাংলা |
 | --- | --- |
+| use, struct, enum | ব্যবহার, গঠন, তালিকা |
 | input, output, state, every | ইনপুট, আউটপুট, স্মৃতি, প্রতি |
 | track, over, let, set | মসৃণ, ধাপে, ধরি, বদলাও |
 | print / show, trace, check | দেখাও, ধাপ, যাচাই |

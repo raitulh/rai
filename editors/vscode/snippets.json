@@ -50,5 +50,89 @@
   "hello": {
     "prefix": "rai-hello",
     "body": ["price = 25", "quantity = 4", "print price * quantity"]
+  },
+  "rover": {
+    "prefix": "rai-rover",
+    "body": [
+      "use motion",
+      "",
+      "struct Reading { distance, valid }",
+      "enum Mode { Stop, Drive }",
+      "",
+      "input distance: u16 = 42cm",
+      "input valid: u8 = 1",
+      "every 10ms {",
+      "    sample = Reading(distance, valid)",
+      "    output pwm: u8 = motion.enabled(sample.valid, motion.duty(sample.distance, 15cm))",
+      "    output mode: u8 = Mode.Stop",
+      "    if pwm > 0 {",
+      "        mode = Mode.Drive",
+      "    }",
+      "    check sample.valid == 1 or pwm == 0",
+      "}"
+    ]
+  },
+  "rover-bn": {
+    "prefix": "rai-rover-bn",
+    "body": [
+      "ব্যবহার motion",
+      "",
+      "গঠন রিডিং { দূরত্ব, সচল }",
+      "তালিকা দশা { থামো, চলো }",
+      "",
+      "ইনপুট দূরত্ব: u16 = ৪২cm",
+      "ইনপুট সচল: u8 = ১",
+      "প্রতি ১০ms {",
+      "    নমুনা = রিডিং(দূরত্ব, সচল)",
+      "    আউটপুট গতি: u8 = motion.enabled(নমুনা.সচল, motion.duty(নমুনা.দূরত্ব, ১৫cm))",
+      "    আউটপুট অবস্থা: u8 = দশা.থামো",
+      "    যদি গতি > ০ {",
+      "        অবস্থা = দশা.চলো",
+      "    }",
+      "    যাচাই নমুনা.সচল == ১ অথবা গতি == ০",
+      "}"
+    ]
+  },
+  "ai": {
+    "prefix": "rai-ai",
+    "body": [
+      "# Three normalized sensor readings and three action scores",
+      "input left: f32 = 0.75",
+      "input center: f32 = 0.25",
+      "input right: f32 = 0.5",
+      "features = [left, center, right]",
+      "weights = [[2.0, -1.0, -1.0], [-1.0, 2.0, -1.0], [-1.0, -1.0, 2.0]]",
+      "scores = dense(features, weights, [0.0, 0.0, 0.0])",
+      "probabilities = softmax(scores)",
+      "output choice = argmax(probabilities)",
+      "output confidence = at(probabilities, choice)"
+    ]
+  },
+  "ai-bn": {
+    "prefix": "rai-ai-bn",
+    "body": [
+      "# এই উদাহরণে ০ মানে বাম, ১ মানে মাঝখান, ২ মানে ডান",
+      "ইনপুট বাম: f32 = ০.৭৫",
+      "ইনপুট মধ্য: f32 = ০.২৫",
+      "ইনপুট ডান: f32 = ০.৫",
+      "ধরি মান = [বাম, মধ্য, ডান]",
+      "ওজন = [[২.০, -১.০, -১.০], [-১.০, ২.০, -১.০], [-১.০, -১.০, ২.০]]",
+      "স্কোর = dense(মান, ওজন, [০.০, ০.০, ০.০])",
+      "সম্ভাবনা = softmax(স্কোর)",
+      "আউটপুট দিক = argmax(সম্ভাবনা)",
+      "আউটপুট ফল = at(সম্ভাবনা, দিক)"
+    ]
+  },
+  "low-precision": {
+    "prefix": "rai-low-precision",
+    "body": [
+      "input x: f32 = 0.7",
+      "rounded = half([x, -0.35, 0.0625])",
+      "packed = quantize(rounded, 0.125)",
+      "decoded = dequantize(packed, 0.125)",
+      "output binary16 = at(rounded, 0)",
+      "output code: i8 = at(packed, 0)",
+      "output restored = at(decoded, 0)"
+    ]
   }
 }

@@ -30,7 +30,12 @@ const title = (k) =>
   ({
     track: lang('Two-line filter', 'দুই লাইনের ফিল্টার'),
     'track-bn': 'বাংলা ফিল্টার',
+    imported: lang('Sensor classifier · ONNX', 'সেন্সর শ্রেণিবিন্যাস · ONNX'),
+    ai: 'Dense + Softmax',
+    'ai-bn': 'বাংলা শ্রেণিবিন্যাস',
     classifier: lang('INT8 classifier', 'INT8 শ্রেণিবিন্যাস'),
+    rover: lang('Rover · modules', 'রোভার · মডিউল'),
+    'rover-bn': 'বাংলা রোভার',
     robot: lang('Robot controller', 'রোবট কন্ট্রোলার'),
     hello: lang('First calculation', 'প্রথম হিসাব'),
     bangla: 'বাংলা মোটর',
@@ -51,7 +56,11 @@ function paint() {
         el(
           'span',
           t.raw,
-          /^(dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(t.k) ? 'fn' : t.t,
+          /^(half|softmax|quantize|dequantize|dense|add_bias|dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(
+            t.k,
+          )
+            ? 'fn'
+            : t.t,
         ),
       );
       end = t.end;
@@ -170,7 +179,37 @@ function render(commit) {
       row.append(el('span', k), el('strong', v));
       root.append(row);
     };
-    for (const port of res.ports) {
+    const model = id === 'imported' && code.value === examples.imported;
+    if (model) {
+      const names = bn ? ['বাম', 'মাঝ', 'ডান'] : ['Left', 'Center', 'Right'];
+      const card = el('section', null, 'scores');
+      card.setAttribute('aria-label', lang('Model scores', 'মডেলের স্কোর'));
+      const best = res.ports[3].value;
+      const title = el('div', null, 'row spread');
+      title.append(el('strong', lang('Prediction', 'অনুমান')), el('b', names[best] + ' · ' + best));
+      card.append(title);
+      for (let i = 0; i < 3; i++) {
+        const val = res.ports[i].value;
+        const row = el('div', null, 'scoreRow' + (i === best ? ' winner' : ''));
+        const bar = el('div', null, 'trackbar'),
+          fill = el('div');
+        fill.style.width = 100 * val + '%';
+        bar.append(fill);
+        row.append(el('span', names[i]), bar, el('b', (100 * val).toFixed(2) + '%'));
+        card.append(row);
+      }
+      card.append(
+        el(
+          'small',
+          lang(
+            'Three simulated sensors · 1,024 training samples',
+            'তিনটি কৃত্রিম সেন্সর · ১,০২৪টি প্রশিক্ষণ নমুনা',
+          ),
+        ),
+      );
+      root.append(card);
+    }
+    for (const port of model ? [] : res.ports) {
       const card = el('div', null, 'card'),
         row = el('div', null, 'row spread');
       row.append(
@@ -232,13 +271,20 @@ function controls() {
     slider.setAttribute('aria-label', 'Adjust ' + x.name);
     box.type = 'number';
     box.step = slider.step = ['f32', 'q16'].includes(x.type) ? '0.01' : '1';
-    box.value = x.initial;
-    values[x.name] = x.initial;
+    values[x.name] ??= x.initial;
+    box.value = values[x.name];
     const low = x.type.startsWith('u') ? 0 : -128,
       hi = x.type === 'i8' ? 127 : x.type === 'u8' ? 255 : Math.max(255, 2 * Math.abs(x.initial));
     slider.min = Math.min(low, x.initial);
     slider.max = hi;
-    slider.value = x.initial;
+    const demo = id === 'imported' && code.value === examples.imported;
+    if (demo || id === 'ai' || id === 'ai-bn') {
+      slider.min = Math.min(-1, x.initial);
+      slider.max = Math.max(1, x.initial);
+    }
+    if (demo)
+      label.textContent = (bn ? ['বাম', 'মাঝ', 'ডান'] : ['Left', 'Center', 'Right'])[i] + ' · ' + i;
+    slider.value = values[x.name];
     slider.oninput = () => {
       box.value = slider.value;
       values[x.name] = slider.valueAsNumber;
@@ -252,6 +298,23 @@ function controls() {
     row.append(label, slider, box);
     root.append(row);
   });
+  if (id === 'imported' && code.value === examples.imported) {
+    const options = el('div', null, 'presets');
+    (bn ? ['বাম', 'মাঝ', 'ডান'] : ['Left', 'Center', 'Right']).forEach((name, k) => {
+      const button = el('button', name);
+      button.onclick = () => {
+        info.inputs.forEach((x, i) => {
+          const v = i === k ? 0.85 : 0.1;
+          values[x.name] = v;
+          $('port' + i).value = v;
+          root.querySelectorAll('input[type="range"]')[i].value = v;
+        });
+        render(true);
+      };
+      options.append(button);
+    });
+    root.append(options);
+  }
 }
 const svg = (type, attrs, txt) => {
   const n = document.createElementNS('http://www.w3.org/2000/svg', type);
@@ -374,6 +437,7 @@ function edit() {
   $('warning').textContent = '';
   $('inlabel').textContent = '';
   $('saveC').disabled = tabs[0].disabled = true;
+  $('memory').textContent = '';
   $('csource').textContent = 'Run your edits first.';
   $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে Run চাপো।');
   events = [];
@@ -398,6 +462,14 @@ function run(reset = false, preferLab = false) {
         .map((w) => 'Line ' + w.line + ' · ' + w.message)
         .join('\n');
       $('csource').textContent = Rai.emitC(code.value);
+      $('memory').textContent =
+        lang('Register array', 'রেজিস্টার অ্যারে') +
+        ' · ' +
+        info.originalBytes +
+        ' → ' +
+        info.scratchBytes +
+        ' B' +
+        (info.modules.length ? ' · ' + info.modules.join(', ') : '');
       $('saveC').disabled = false;
       dirty = false;
       lab();
@@ -418,6 +490,23 @@ function lesson() {
     'track-bn': [
       'ধাপে ৪ মানে কী?',
       'নতুন মানের এক ভাগের সঙ্গে আগের ফলের তিন ভাগ মেলে। Strong চাপলে ধাপে ৮ হবে। সবুজ রেখার পরিবর্তন দেখো।',
+    ],
+    imported: [
+      lang('Which reading is largest?', 'কোন সেন্সরের মান বেশি?'),
+      lang(
+        'Choose a preset or move a slider. The network learned to identify the strongest signal. At equal readings, the scores can still differ.',
+        'যেকোনো দিক বেছে নাও বা স্লাইডার সরাও। মডেলটি সবচেয়ে বড় মান চিনতে শিখেছে। সব ইনপুট সমান হলেও স্কোর আলাদা হতে পারে।',
+      ),
+    ],
+    ai: ['Change the prediction', 'Raise right to 1.0. The winning class should move from 0 to 2.'],
+    'ai-bn': ['ফলাফল বদলাও', 'ডান ইনপুট ১ করলে দিক ০ থেকে ২ হবে।'],
+    rover: [
+      'How does a module work?',
+      'Set valid to 0. The motion module turns duty off, so mode changes from Drive (1) to Stop (0). Open C99 to see the scratch budget.',
+    ],
+    'rover-bn': [
+      'মডিউল কী করে?',
+      'সচল ইনপুট ০ করে Run চাপো। গতি ও অবস্থা দুটোই ০ হবে। C99 ট্যাবে অস্থায়ী মেমোরির হিসাব দেখো।',
     ],
     robot: [
       'When does the motor stop?',
@@ -563,6 +652,8 @@ $('file').onchange = async (e) => {
     alert(e.message);
   }
 };
+$('aiQuick').onclick = () => openExample('imported');
+if (!location.pathname.endsWith('Rai-Playground.html')) $('reference').href = './language.md';
 $('guide').onclick = () => {
   stop();
   $('help').showModal();
@@ -573,6 +664,7 @@ function translate() {
   for (const [key, list] of Object.entries({
     lang: ['বাংলা', 'English'],
     guide: ['Guide', 'গাইড'],
+    aiQuick: ['Try AI', 'AI চালাও'],
     open: ['Open', 'খোলো'],
     save: ['Save', 'রাখো'],
     fmt: ['Format', 'সাজাও'],
@@ -594,10 +686,18 @@ function translate() {
 $('lang').onclick = () => {
   bn = !bn;
   translate();
+  if (id === 'imported' && code.value === examples.imported && !dirty && vm) {
+    $('example').value = id;
+    lesson();
+    controls();
+    render(false);
+    return;
+  }
   openExample(
-    (bn ? { track: 'track-bn', motor: 'bangla' } : { 'track-bn': 'track', bangla: 'motor' })[id] ||
-      id,
+    (bn
+      ? { ai: 'ai-bn', track: 'track-bn', motor: 'bangla', rover: 'rover-bn' }
+      : { 'ai-bn': 'ai', 'track-bn': 'track', bangla: 'motor', 'rover-bn': 'rover' })[id] || id,
   );
 };
 translate();
-openExample('track');
+openExample('imported');

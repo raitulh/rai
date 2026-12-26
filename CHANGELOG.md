@@ -1,3 +1,18 @@
+# Rai 0.5.0-alpha.1
+
+- [AI inference](docs/phase-6.md) with FP32 tensors, dense layers, softmax, binary16 rounding and symmetric INT8 quantization.
+- Optional ONNX conversion for small sequential graphs. Includes a trained synthetic example, source and parity tests.
+- Forward derivatives for straight-line FP32 code, per-matrix WebGPU export and an optional synchronous C adapter for INT8 products.
+- New English and Bengali demos in the offline playground. Existing runtime inputs called bias and half still work.
+
+# Rai 0.4.0-alpha.1
+
+- [Phase 5](docs/phase-5.md) adds local function libraries, built-in motion and signal modules, value structs and integer enums.
+- Native emission reuses temporary slots and accepts an optional byte budget. C entry points return −2 for null arguments.
+- Export host LLVM IR and linkable objects. The optional Clang path lowers through C99.
+- New reserved words are use, enum, struct, ব্যবহার, তালিকা and গঠন. Rename conflicting identifiers before upgrading.
+- Local directory add only. There is no online package registry.
+
 # Rai 0.3.0-beta.1
 
 This preview reconstructs and extends the earlier 0.2 design. Full source compatibility with the previous temporary release has not been established.

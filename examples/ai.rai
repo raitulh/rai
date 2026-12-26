@@ -1,0 +1,10 @@
+# Three normalized sensor readings and three action scores
+input left: f32 = 0.75
+input center: f32 = 0.25
+input right: f32 = 0.5
+features = [left, center, right]
+weights = [[2.0, -1.0, -1.0], [-1.0, 2.0, -1.0], [-1.0, -1.0, 2.0]]
+scores = dense(features, weights, [0.0, 0.0, 0.0])
+probabilities = softmax(scores)
+output choice = argmax(probabilities)
+output confidence = at(probabilities, choice)

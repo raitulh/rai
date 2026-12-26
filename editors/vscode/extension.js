@@ -2,7 +2,7 @@
 const v = require('vscode');
 const rai = require('./engine');
 const symbols =
-  'input output track over state every print if else repeat as let set check fn trace dot8 matmul argmax relu sum len at raw i8 u8 u16 i16 i32 f32 q16 sat8 sat_i8 ইনপুট মসৃণ ধাপে দেখাও প্রতি'.split(
+  'use struct enum motion.duty motion.enabled signal.clip signal.mean ব্যবহার গঠন তালিকা dense add_bias quantize dequantize half softmax input output track over state every print if else repeat as let set check fn trace dot8 matmul argmax relu sum len at raw i8 u8 u16 i16 i32 f32 q16 sat8 sat_i8 ইনপুট মসৃণ ধাপে দেখাও প্রতি'.split(
     ' ',
   );
 exports.activate = (context) => {

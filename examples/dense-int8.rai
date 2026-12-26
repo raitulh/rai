@@ -1,0 +1,6 @@
+input left: i8 = 6
+input center: i8 = 3
+input right: i8 = 2
+layer = dense([left, center, right], [[2, -1], [-1, 2], [1, 1]], [3, 0])
+output action = argmax(layer)
+output score = at(layer, action)

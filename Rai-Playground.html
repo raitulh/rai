@@ -767,10 +767,51 @@ dialog::backdrop {
 .winner {
   color: #59eed0;
 }
+.native-mode {
+  margin: 16px 0;
+  padding: 14px;
+  background: #f5f5ff;
+  border: 1px solid #e0def6;
+  border-radius: 10px;
+}
+.native-mode label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.native-mode input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #5847df;
+}
+#memory:not(:empty) {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+#memory small {
+  font-size: 0.8rem;
+}
+.native-track {
+  border-radius: 6px;
+  height: 7px;
+  background: #dfdef4;
+  overflow: hidden;
+  margin: 7px 0;
+}
+.native-track > div {
+  background: #5847df;
+  height: 100%;
+  border-radius: inherit;
+}
 </style></head>
 <body>
 <header><div class="wrap row spread">
-<div class="brand row"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5847df"/><path d="M9 26V10h12a5 5 0 0 1 0 10h-5l10 7" stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="9" cy="26" r="2.6" fill="#60f2ce"/></svg>Rai<span>0.5 alpha</span></div>
+<div class="brand row"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5847df"/><path d="M9 26V10h12a5 5 0 0 1 0 10h-5l10 7" stroke="white" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="9" cy="26" r="2.6" fill="#60f2ce"/></svg>Rai<span>0.6 alpha</span></div>
 <nav class="row"><button id="lang" lang="bn">বাংলা</button><button id="guide">Guide</button><a href="https://github.com/raitulh/rai" target="_blank" rel="noopener">GitHub</a><button class="outline" id="aiQuick">Try AI</button></nav>
 </div></header>
 <main class="wrap">
@@ -806,7 +847,10 @@ dialog::backdrop {
 <input type="range" aria-label="Operation index" id="pc" min="1" max="1" value="1">
 <div id="event"></div><pre id="ir"></pre>
 </div>
-<div id="cview" class="view" hidden><div class="row spread"><h2>Generated C99</h2><button class="outline" id="saveC">Save .c</button></div><p id="memory"></p><pre id="csource"></pre></div>
+<div id="cview" class="view" hidden><div class="row spread"><h2>Generated C99</h2><button class="outline" id="saveC">Save .c</button></div><div class="native-mode">
+  <label><input id="optimize" type="checkbox" checked disabled> <span id="optLabel">Optimize tensors</span></label>
+  <div id="memory" aria-live="polite"></div>
+</div><pre id="csource"></pre></div>
 <div class="foot row spread"><strong id="status" role="status"></strong><span id="stats"></span></div>
 </section>
 </div>
@@ -824,7 +868,7 @@ track level = sample over 4</pre>
 <p><code>every 10ms</code> sets a logical period. The robot example computes simulated duty only. Base units are mm, us, mV, deg and pct. Values in input boxes use those units.</p>
 <p>Run <code>node rai.js demo</code> in the source folder with Node 20+. The C99 tab exports a kernel for review. Try AI runs the converted ONNX demo. The compiler has no physical board certification. Built-in modules work offline. For local .rai libraries, use the CLI.</p>
 </dialog>
-<script>const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.5.0-alpha.1"};
+<script>const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.6.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -1178,10 +1222,24 @@ const { fail } = require('./parser');
 // Non-overlapping live intervals can share slots in the native register array.
 // Whole tensors are kept contiguous. Endpoints at the same instruction overlap.
 function layout(p, options) {
+  if (options.optimize !== undefined && typeof options.optimize !== 'boolean')
+    throw new TypeError('optimize must be boolean.');
+  // Each data instruction creates a unique immutable tensor. Keep its logical
+  // register for the VM and debugger, but omit it from native live intervals.
+  const optimized = options.optimize !== false;
+  const constants = Object.create(null);
+  let constantBytes = 0;
+  if (optimized)
+    for (const op of p.ops) {
+      if (op.op !== 'data') continue;
+      const compact = op.to.type === 'i32' && op.values.every((x) => x >= -128 && x <= 127);
+      constants[op.to.i] = compact ? 'i8' : op.to.type;
+      constantBytes += op.to.count * (compact ? 1 : 4);
+    }
   const ranges = new Map(),
     loops = [];
   function touch(r, pc) {
-    if (!r) return;
+    if (!r || constants[r.i]) return;
     let t = ranges.get(r.i);
     if (!t) ranges.set(r.i, (t = { id: r.i, size: r.count || 1, first: pc }));
     t.last = pc;
@@ -1238,7 +1296,15 @@ function layout(p, options) {
         'Kernel needs ' + scratchBytes + ' scratch bytes. Budget is ' + budget + '.',
       );
   }
-  return { slot, words, scratchBytes, originalBytes: Math.max(1, p.regs) * 4 };
+  return {
+    slot,
+    words,
+    scratchBytes,
+    constants,
+    constantBytes,
+    optimized,
+    originalBytes: Math.max(1, p.regs) * 4,
+  };
 }
 module.exports = { layout };
 
@@ -2006,9 +2072,30 @@ function generateC(p) {
   put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const ref = (x) => 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const { constants, optimized } = p.layout;
+  const data = new Map();
+  for (const o of p.ops) {
+    if (o.op !== 'data' || !constants[o.to.i]) continue;
+    data.set(o.to.i, o.values);
+    put(
+      'static const ' +
+        ctypes[constants[o.to.i]] +
+        ' rai_d' +
+        o.to.i +
+        '[] = {' +
+        o.values.map((x) => lit(x, o.to.type)).join(', ') +
+        '};',
+    );
+    put('(void)rai_d' + o.to.i + ';');
+  }
+  const ref = (x) =>
+    constants[x.i]
+      ? 'rai_d' + x.i + '[0]'
+      : 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
   const lane = (x, i) =>
-    'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
+    constants[x.i]
+      ? 'rai_d' + x.i + '[' + i + ']'
+      : 'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
   p.ops.forEach((o, ix) => {
@@ -2140,6 +2227,7 @@ function generateC(p) {
         args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
         break;
       case 'data':
+        if (constants[to.i]) break;
         put(
           '{ static const ' +
             ctypes[to.type] +
@@ -2166,7 +2254,7 @@ function generateC(p) {
             put('double ratio=(double)' + x + '/(double)' + b + ';');
             put(y + '=ratio<=-128.0?-128:(ratio>=127.0?127:rai_round_even((float)ratio));');
           } else {
-            range(x, -128, 127);
+            if (constants[A.i] !== 'i8') range(x, -128, 127);
             put(y + '=(float)' + x + '*' + b + ';');
             guard(finite(y));
           }
@@ -2203,29 +2291,63 @@ function generateC(p) {
       case 'matmul': {
         const fp = A.type === 'f32';
         if (!fp) {
-          put('#ifdef RAI_ACCEL_I8');
-          for (const src of [A, B]) loop(src.count, () => range(lane(src, 'j'), -128, 127));
-          const ptr = (x) => '&r[' + p.layout.slot[x.i] + ']';
+          // A lane is reused in several products. Validate it once per operand.
+          // The compiler caps k at 4096, so every valid INT8 dot product fits i32.
+          if (!optimized) put('#ifdef RAI_ACCEL_I8');
+          for (const src of [A, B]) {
+            if (constants[src.i] !== 'i8') loop(src.count, () => range(lane(src, 'j'), -128, 127));
+          }
+          if (optimized) put('#ifdef RAI_ACCEL_I8');
+          put('{');
+          // Keep the existing accelerator ABI. Adapters take contiguous 32-bit slots.
+          for (const id of new Set([A.i, B.i])) {
+            if (data.has(id))
+              put(
+                'static const RaiSlot wide' +
+                  id +
+                  '[] = {' +
+                  data
+                    .get(id)
+                    .map((x) => '{' + lit(x, 'i32') + '}')
+                    .join(', ') +
+                  '};',
+              );
+          }
+          const ptr = (x) => (data.has(x.i) ? 'wide' + x.i : '&r[' + p.layout.slot[x.i] + ']');
           guard('RAI_ACCEL_I8(' + [ptr(A), ptr(B), ptr(to), o.m, o.k, o.cols].join(',') + ')!=0');
+          put('}');
           put('#else');
         }
         put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
-        loop(o.cols, () => {
-          put((fp ? 'float' : 'int32_t') + ' total=0;');
-          put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
-          const left = lane(A, 'i*' + o.k + '+k'),
-            right = lane(B, 'k*' + o.cols + '+j');
-          if (fp) {
-            put('volatile float product=' + left + '*' + right + '; total+=product;');
-            guard(finite('total'));
-          } else {
-            range(left, -128, 127);
-            range(right, -128, 127);
-            put('total += ' + left + ' * ' + right + ';');
-          }
+        if (optimized && !fp && o.cols >= 4) {
+          // Contiguous reads from each weight row, independent output columns.
+          const y = lane(to, 'i*' + o.cols + '+j');
+          // Shapes are nonempty. Seed from row zero to avoid a library memset
+          // on freestanding targets that do not provide the C runtime.
+          loop(o.cols, () => put(y + '=' + lane(A, 'i*' + o.k) + '*' + lane(B, 'j') + ';'));
+          put('for(uint32_t k=1; k<' + o.k + 'U; ++k){');
+          put('const int32_t x=' + lane(A, 'i*' + o.k + '+k') + ';');
+          loop(o.cols, () => put(y + '+=x*' + lane(B, 'k*' + o.cols + '+j') + ';'));
           put('}');
-          put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
-        });
+        } else
+          loop(o.cols, () => {
+            put((fp ? 'float' : 'int32_t') + ' total=0;');
+            put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
+            const left = lane(A, 'i*' + o.k + '+k'),
+              right = lane(B, 'k*' + o.cols + '+j');
+            if (fp) {
+              put('volatile float product=' + left + '*' + right + '; total+=product;');
+              guard(finite('total'));
+            } else {
+              if (!optimized) {
+                range(left, -128, 127);
+                range(right, -128, 127);
+              }
+              put('total += ' + left + ' * ' + right + ';');
+            }
+            put('}');
+            put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+          });
         put('}');
         if (!fp) put('#endif');
         break;
@@ -2740,6 +2862,8 @@ function check(src, opts) {
     warnings: p.warnings,
     modules: p.modules,
     scratchBytes: p.layout.scratchBytes,
+    constantBytes: p.layout.constantBytes,
+    optimized: p.layout.optimized,
     originalBytes: p.layout.originalBytes,
     periodUs: p.periodUs,
     instructions: p.ops.length,
@@ -2766,7 +2890,7 @@ module.exports = {
 
 };
 function get(k){if(cache[k])return cache[k];const m={exports:{}};mods[k](m,get);return cache[k]=m.exports}return get("./index")})();
-const examples={"track":"input sample = 80\ntrack level = sample over 4\n","track-bn":"ইনপুট মান = ৮০\nমসৃণ ফল = মান ধাপে ৪\n","ai":"# Three normalized sensor readings and three action scores\ninput left: f32 = 0.75\ninput center: f32 = 0.25\ninput right: f32 = 0.5\nfeatures = [left, center, right]\nweights = [[2.0, -1.0, -1.0], [-1.0, 2.0, -1.0], [-1.0, -1.0, 2.0]]\nscores = dense(features, weights, [0.0, 0.0, 0.0])\nprobabilities = softmax(scores)\noutput choice = argmax(probabilities)\noutput confidence = at(probabilities, choice)\n","ai-bn":"# এই উদাহরণে ০ মানে বাম, ১ মানে মাঝখান, ২ মানে ডান\nইনপুট বাম: f32 = ০.৭৫\nইনপুট মধ্য: f32 = ০.২৫\nইনপুট ডান: f32 = ০.৫\nধরি মান = [বাম, মধ্য, ডান]\nওজন = [[২.০, -১.০, -১.০], [-১.০, ২.০, -১.০], [-১.০, -১.০, ২.০]]\nস্কোর = dense(মান, ওজন, [০.০, ০.০, ০.০])\nসম্ভাবনা = softmax(স্কোর)\nআউটপুট দিক = argmax(সম্ভাবনা)\nআউটপুট ফল = at(সম্ভাবনা, দিক)\n","imported":"# Generated by Rai. Inputs and outputs follow ONNX lane order.\ninput feature_0: f32 = 0.0\ninput feature_1: f32 = 0.0\ninput feature_2: f32 = 0.0\nlet layer_0 = [feature_0, feature_1, feature_2]\nlet layer_1 = dense(layer_0, [[1.0, 0.0, 0.0, -1.0, -0.0, -0.0], [0.0, 1.0, 0.0, -0.0, -1.0, -0.0], [0.0, 0.0, 1.0, -0.0, -0.0, -1.0]], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])\nlet layer_2 = relu(layer_1)\nlet layer_3 = matmul(layer_2, [[3.3002467, -1.6316644, -1.6685823], [-1.4762579, 3.0521288, -1.575871], [-1.5529037, -1.6260827, 3.1789863], [-2.1971285, 1.0974553, 1.0996732], [1.1494395, -2.3727214, 1.2232821], [0.9487949, 1.0864491, -2.035244]])\nlet layer_4 = add_bias(layer_3, [-0.034689814, 0.11033793, -0.075648114])\nlet layer_5 = softmax(layer_4)\noutput score_0: f32 = at(layer_5, 0)\noutput score_1: f32 = at(layer_5, 1)\noutput score_2: f32 = at(layer_5, 2)\noutput prediction = argmax(layer_5)\n","low-precision":"input x: f32 = 0.7\nrounded = half([x, -0.35, 0.0625])\npacked = quantize(rounded, 0.125)\ndecoded = dequantize(packed, 0.125)\noutput binary16 = at(rounded, 0)\noutput code: i8 = at(packed, 0)\noutput restored = at(decoded, 0)\n","dense-int8":"input left: i8 = 6\ninput center: i8 = 3\ninput right: i8 = 2\nlayer = dense([left, center, right], [[2, -1], [-1, 2], [1, 1]], [3, 0])\noutput action = argmax(layer)\noutput score = at(layer, action)\n","rover":"use motion\n\nstruct Reading { distance, valid }\nenum Mode { Stop, Drive }\n\ninput distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    sample = Reading(distance, valid)\n    output pwm: u8 = motion.enabled(sample.valid, motion.duty(sample.distance, 15cm))\n    output mode: u8 = Mode.Stop\n    if pwm > 0 {\n        mode = Mode.Drive\n    }\n    check sample.valid == 1 or pwm == 0\n}\n","rover-bn":"ব্যবহার motion\n\nগঠন রিডিং { দূরত্ব, সচল }\nতালিকা দশা { থামো, চলো }\n\nইনপুট দূরত্ব: u16 = ৪২cm\nইনপুট সচল: u8 = ১\nপ্রতি ১০ms {\n    নমুনা = রিডিং(দূরত্ব, সচল)\n    আউটপুট গতি: u8 = motion.enabled(নমুনা.সচল, motion.duty(নমুনা.দূরত্ব, ১৫cm))\n    আউটপুট অবস্থা: u8 = দশা.থামো\n    যদি গতি > ০ {\n        অবস্থা = দশা.চলো\n    }\n    যাচাই নমুনা.সচল == ১ অথবা গতি == ০\n}\n","robot":"input distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    output pwm: u8 = 0\n    if valid == 1 and distance > 15cm {\n        pwm = sat8(raw(distance - 15cm) / 2)\n    }\n    check valid == 1 or pwm == 0\n}\n","classifier":"# Three sensor features and three class scores\ninput left: i8 = 24\ninput center: i8 = 5\ninput right: i8 = 3\nx = [left, center, right]\nweights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]\nscores = relu(matmul(weights, x))\noutput direction = argmax(scores)\noutput peak_score = at(scores, direction)\n","neuron":"input x0: i8 = 12\ninput x1: i8 = -4\ninput x2: i8 = 7\ninput bias: i16 = 3\nx = [x0, x1, x2]\nw = [2, -3, 4]\noutput activation: i8 = sat_i8(dot8(x, w) + bias)\n","hello":"price = 25\nquantity = 4\nprint price * quantity\n","motor":"input distance_cm: u16 = 42\ninput gain: u8 = 5\noutput pwm: u8 = 0\nif distance_cm > 15 {\n    set pwm = sat8((distance_cm - 15) * gain)\n}\ncheck distance_cm > 15 or pwm == 0\n","bangla":"ইনপুট দূরত্ব: u16 = ৪২\nআউটপুট গতি: u8 = ০\nযদি দূরত্ব > ১৫ {\n    বদলাও গতি = sat8((দূরত্ব - ১৫) * ৫)\n}\nদেখাও গতি\n","fixed":"input demand: q16 = 12.5\ngain = q16(0.25)\noutput scaled: q16 = demand * gain\n","pulse":"input count: u8 = 4\ncheck count \u003c= 8\nfn bit(n) => shl(1, n)\noutput mask: u8 = 0\nrepeat count as i {\n    mask = bor(mask, bit(i))\n    trace mask\n}\n","filter":"input sample: u8 = 80\nstate level: u8 = 0\nstate carry = 0\nmix = level * 3 + sample + carry\nlevel = mix / 4\ncarry = mix % 4\noutput filtered: u8 = level\n","voltage":"input raw_adc: u16 = 2048\ncheck raw_adc \u003c 4096\noutput volts: f32 = f32(raw_adc) * 3.3 / 4095.0\n","absolute":"input error = -25\noutput magnitude = error\nif error \u003c 0 {\n    magnitude = -error\n}\n","average":"input left = 40\ninput right = 72\noutput midpoint = (left + right) / 2\n","bangla-function":"ফাংশন দ্বিগুণ(মান) => মান * ২\nদেখাও দ্বিগুণ(২১)\n","bangla-loop":"ধরি মোট = ০\nবার ৫ হিসেবে মান {\n    বদলাও মোট = মোট + মান\n}\nদেখাও মোট\n","bangla-temp":"ইনপুট তাপ = ৩৩\nযদি তাপ > ৩০ {\n    দেখাও ১\n} নাহলে {\n    দেখাও ০\n}\n","bangla-timer":"প্রতি ২০ms {\n    স্মৃতি গণনা = ০\n    গণনা = গণনা + ১\n    দেখাও গণনা\n}\n","bangla-vector":"ধরি ওজন = [১, ২, ৩]\nদেখাও dot8(ওজন, [৪, ৫, ৬])\n","battery":"input cell = 3900mV\noutput low = cell \u003c 3.6V\n","between":"input temp = 23\noutput in_range = temp >= 18 and temp \u003c= 28\n","binary-class":"input x: i8 = -3\ninput y: i8 = 12\noutput decision = dot8([x, y], [2, 1]) > 0\n","blink":"every 500ms {\n    state led = 0\n    led = not led\n    output on = led\n}\n","brightness":"input value: u8 = 150\noutput gamma2 = value * value / 255\n","celsius":"input fahrenheit = 68.0\noutput celsius = (fahrenheit - 32.0) / 1.8\n","clear-bit":"input flags: u8 = 255\noutput clear = band(flags, 251)\n","clip":"use signal\ninput reading = 280\noutput bounded: u8 = signal.clip(reading, 0, 255)\n","convolution":"pixels = [2, 3, 4, 1, 7, 2, 3, 0, 5]\nkernel = [0, -1, 0, -1, 4, -1, 0, -1, 0]\noutput response = dot8(pixels, kernel)\n","counter":"state count = 0\ncount = count + 1\noutput ticks = count\n","dead-zone":"input stick: i8 = -4\noutput drive = stick\nif stick > -8 and stick \u003c 8 {\n    drive = 0\n}\n","debounce":"input button = 1\nstate held = 0\nif button {\n    held = sat8(held + 1)\n} else {\n    held = 0\n}\noutput down = held >= 3\n","delay-one":"input sample = 16\nstate last = 0\noutput delayed = last\nlast = sample\n","dequantize":"input q: i8 = -32\noutput value = f32(q) / 16.0\n","derivative":"input position = 24\nstate previous = 0\noutput delta = position - previous\nprevious = position\n","differential-drive":"input speed = 99\ninput turn = 26\noutput left = sat8(speed - turn)\noutput right = sat8(speed + turn)\n","distance":"input gap = 26cm\noutput margin = gap - 120mm\n","divider":"input supply = 5V\noutput half = supply / 2\n","divider-clock":"state phase = 0\nphase = (phase + 1) % 8\noutput pulse = phase == 0\n","dot-product":"v = [1, 2, 3, 4]\noutput dot = dot8(v, [-1, 0, 1, 2])\n","drift":"input sample = 132\ninput bias = 126\noutput corrected = sample - bias\n","duty":"input percent = 60pct\ncheck percent >= 0pct and percent \u003c= 100pct\noutput pwm = raw(percent) * 255 / 100\n","energy":"samples = [1, -2, 3, -4]\noutput energy = dot8(samples, samples)\n","even":"input wheel_ticks = 44\noutput is_even = wheel_ticks % 2 == 0\n","factorial":"input n = 6\ncheck n >= 0 and n \u003c= 12\noutput product = 1\nrepeat n as i {\n    product = product * (i + 1)\n}\n","falling-edge":"input signal = 0\nstate last = 1\noutput falling = last and not signal\nlast = signal\n","fibonacci":"a = 0\nb = 1\nrepeat 10 {\n    next = a + b\n    a = b\n    b = next\n}\nprint a\n","fir":"input sample: i8 = 40\nstate old = 0\nstate older = 0\noutput filtered = dot8([older, old, sample], [1, 2, 1]) / 4\nolder = old\nold = sample\n","fixed-average":"input a: q16 = 3.5\ninput b: q16 = 7.25\noutput midpoint = (a + b) / q16(2)\n","fixed-division":"input x: q16 = -5.25\noutput half = x / q16(2)\n","flags":"input ready: u8 = 1\ninput busy: u8 = 0\ninput fault: u8 = 1\ncheck ready \u003c= 1 and busy \u003c= 1 and fault \u003c= 1\noutput status: u8 = bor(bor(ready, shl(busy, 1)), shl(fault, 2))\n","float-filter":"input sensor = 24.5\nstate memory: f32 = 0.0\nmemory = memory * 0.75 + sensor * 0.25\noutput estimate = memory\n","gain-float":"input signal = 15.5\noutput amplified = signal * 1.25\n","gray-code":"input position: u8 = 37\noutput gray = bxor(position, shr(position, 1))\n","guard-divide":"input divisor = 0\noutput above = divisor != 0 and 100 / divisor > 3\n","high-pass":"input sample = 200\ntrack base = sample over 8\noutput detail = sample - base\n","hysteresis":"input temp = 37\nstate fan = 0\nif temp >= 35 {\n    fan = 1\n}\nif temp \u003c= 30 {\n    fan = 0\n}\noutput active = fan\n","integrator":"input error = 4\nstate total = 0\ntotal = total + error\noutput integral = total\n","left-shift":"input channel: u8 = 3\noutput select = shl(1, channel)\n","line-sensor":"input reflectance: u16 = 350\noutput dark = reflectance \u003c 400\n","mac":"input bias = 100\noutput accumulator = mac8(bias, -3, 5)\n","matrix-multiply":"a = [[1, 2], [3, 4]]\nb = [[5, 6], [7, 8]]\np = matmul(a, b)\noutput diagonal = at(p, 0) + at(p, 3)\n","matrix-vector":"matrix = [[1, 2, -1], [-2, 0, 4]]\nvector = [4, 3, 7]\nscores = matmul(matrix, vector)\noutput winner = argmax(scores)\n","maximum":"input left = 3\ninput right = 7\noutput peak = left\nif right > left {\n    peak = right\n}\n","median-three":"input a = 14\ninput b = 43\ninput c = 20\noutput median = a\nif (a \u003c= b and b \u003c= c) or (c \u003c= b and b \u003c= a) {\n    median = b\n}\nif (a \u003c= c and c \u003c= b) or (b \u003c= c and c \u003c= a) {\n    median = c\n}\n","millimeters":"input length = 1.5m\noutput mm = raw(length)\n","minimum":"input a = 17\ninput b = 12\noutput near = a\nif b \u003c a {\n    near = b\n}\n","nibbles":"input byte: u8 = 190\noutput upper = shr(byte, 4)\noutput lower = band(byte, 15)\n","pack-byte":"input high = 10\ninput low = 4\ncheck high \u003c= 15 and low \u003c= 15\noutput packed: u8 = bor(shl(high, 4), low)\n","pair":"struct Pair { left, right }\nfn center(pair) => (pair.left + pair.right) / 2\ninput left = 15cm\ninput right = 27cm\nsensors = Pair(left, right)\noutput midpoint = center(sensors)\n","parity":"input byte: u8 = 23\noutput parity = 0\nrepeat 8 as i {\n    parity = bxor(parity, band(shr(byte, i), 1))\n}\n","peak-hold":"input value = 93\nstate highest = 0\nif value > highest {\n    highest = value\n}\noutput peak = highest\n","pool-average":"patch = [[9, 6], [4, 1]]\noutput mean = sum(patch) / len(patch)\n","pool-max":"patch = [[4, 9], [7, 3]]\noutput peak = at(patch, argmax(patch))\n","popcount":"input word: u16 = 346\noutput count = 0\nrepeat 16 as i {\n    count = count + band(shr(word, i), 1)\n}\n","proportional":"input target = 60\ninput measured = 42\noutput drive = sat8((target - measured) * 6)\n","proximity":"input range = 90mm\noutput close = range \u003c 12cm\n","pulse-delay":"input time = 2ms\noutput edge = time + 350us\n","quantize":"input x = 3.25\noutput q: i8 = sat_i8(i32(x * 16.0))\n","ratio":"input total = 500\ninput passed = 479\ncheck total > 0\noutput rate = passed * 100 / total\n","relu":"x = [-4, 2, -8, 10]\noutput energy = sum(relu(x))\n","rescale":"input adc: u16 = 512\ncheck adc \u003c= 1023\noutput duty = adc * 255 / 1023\n","reverse-duty":"input duty: u8 = 70\noutput inverse: u8 = 255 - duty\n","rising-edge":"input button = 1\nstate last = 0\noutput rising = button and not last\nlast = button\n","rotation":"input heading = 370deg\noutput wrapped = heading % 360deg\n","sample-rate":"input period = 5ms\ncheck period > 0us\noutput hz = 1s / period\n","servo":"input angle = 90deg\ncheck angle >= 0deg and angle \u003c= 180deg\noutput width = 1000us + 1000us * raw(angle) / 180\n","set-bit":"input flags: u8 = 1\noutput enabled = bor(flags, 8)\n","signed-byte":"input byte: u8 = 240\noutput signed = byte\nif byte >= 128 {\n    signed = byte - 256\n}\n","slew":"input target = 12\nstate value = 0\nif value \u003c target {\n    value = value + 1\n} else {\n    if value > target {\n        value = value - 1\n    }\n}\noutput ramp = value\n","smooth-cm":"input distance = 35cm\ntrack mean = distance over 3\noutput alert = mean \u003c 10cm\n","speed":"input encoder = 30\nevery 20ms {\n    state last = 0\n    output ticks_per_s = (encoder - last) * 50\n    last = encoder\n}\n","square":"fn squared(x) => x * x\nprint squared(9)\n","steering":"input left = 21\ninput right = 45\noutput correction = sat_i8((right - left) * 2)\n","swap-bytes":"input word: u16 = 4660\noutput swapped = bor(shl(word, 8), shr(word, 8))\n","temperature":"input celsius = 25.0\noutput fahrenheit = celsius * 1.8 + 32.0\n","time-budget":"input spent = 750us\noutput left = 1ms - spent\n","timeout":"input age = 60ms\noutput stale = age > 50ms\n","toggle-bit":"input flags: u8 = 40\noutput toggled = bxor(flags, 8)\n","tracking-difference":"input value = 40\ntrack fast = value over 2\ntrack slow = value over 10\noutput change = fast - slow\n","triangle":"input count = 10\noutput total = 0\nrepeat count as i {\n    total = total + i + 1\n}\n","truncation":"input value = -3.75\noutput integer = i32(value)\n","two-layer":"x = [2, 6]\nhidden = relu(matmul([[1, 2], [-1, 1]], x))\noutput score = dot8(hidden, [4, -2])\n","valid-reading":"input valid = 0\ninput sensor = 255\noutput value = 0\nif valid {\n    value = sensor\n}\n","vector-matrix":"v = [4, -1]\nw = [[1, 3, 2], [4, 1, -1]]\ny = matmul(v, w)\noutput first = at(y, 0)\n","vector-sum":"v = [5, 8, 13]\noutput total = sum(v)\n","velocity-q":"input v: q16 = 2.5\noutput moved = v * q16(0.25)\n","voltage-window":"input rail = 3.3V\noutput good = rail >= 3100mV and rail \u003c= 3500mV\n","weighted-average":"input x = 20.0\ninput y = 30.0\noutput blend = x * 0.3 + y * 0.7\n"};
+const examples={"track":"input sample = 80\ntrack level = sample over 4\n","track-bn":"ইনপুট মান = ৮০\nমসৃণ ফল = মান ধাপে ৪\n","ai":"# Three normalized sensor readings and three action scores\ninput left: f32 = 0.75\ninput center: f32 = 0.25\ninput right: f32 = 0.5\nfeatures = [left, center, right]\nweights = [[2.0, -1.0, -1.0], [-1.0, 2.0, -1.0], [-1.0, -1.0, 2.0]]\nscores = dense(features, weights, [0.0, 0.0, 0.0])\nprobabilities = softmax(scores)\noutput choice = argmax(probabilities)\noutput confidence = at(probabilities, choice)\n","ai-bn":"# এই উদাহরণে ০ মানে বাম, ১ মানে মাঝখান, ২ মানে ডান\nইনপুট বাম: f32 = ০.৭৫\nইনপুট মধ্য: f32 = ০.২৫\nইনপুট ডান: f32 = ০.৫\nধরি মান = [বাম, মধ্য, ডান]\nওজন = [[২.০, -১.০, -১.০], [-১.০, ২.০, -১.০], [-১.০, -১.০, ২.০]]\nস্কোর = dense(মান, ওজন, [০.০, ০.০, ০.০])\nসম্ভাবনা = softmax(স্কোর)\nআউটপুট দিক = argmax(সম্ভাবনা)\nআউটপুট ফল = at(সম্ভাবনা, দিক)\n","imported":"# Generated by Rai. Inputs and outputs follow ONNX lane order.\ninput feature_0: f32 = 0.0\ninput feature_1: f32 = 0.0\ninput feature_2: f32 = 0.0\nlet layer_0 = [feature_0, feature_1, feature_2]\nlet layer_1 = dense(layer_0, [[1.0, 0.0, 0.0, -1.0, -0.0, -0.0], [0.0, 1.0, 0.0, -0.0, -1.0, -0.0], [0.0, 0.0, 1.0, -0.0, -0.0, -1.0]], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])\nlet layer_2 = relu(layer_1)\nlet layer_3 = matmul(layer_2, [[3.3002467, -1.6316644, -1.6685823], [-1.4762579, 3.0521288, -1.575871], [-1.5529037, -1.6260827, 3.1789863], [-2.1971285, 1.0974553, 1.0996732], [1.1494395, -2.3727214, 1.2232821], [0.9487949, 1.0864491, -2.035244]])\nlet layer_4 = add_bias(layer_3, [-0.034689814, 0.11033793, -0.075648114])\nlet layer_5 = softmax(layer_4)\noutput score_0: f32 = at(layer_5, 0)\noutput score_1: f32 = at(layer_5, 1)\noutput score_2: f32 = at(layer_5, 2)\noutput prediction = argmax(layer_5)\n","bench16":"# Synthetic 16-channel projection for the serial inference bench.\ninput x0: i8 = -8\ninput x1: i8 = -7\ninput x2: i8 = -6\ninput x3: i8 = -5\ninput x4: i8 = -4\ninput x5: i8 = -3\ninput x6: i8 = -2\ninput x7: i8 = -1\ninput x8: i8 = 0\ninput x9: i8 = 1\ninput x10: i8 = 2\ninput x11: i8 = 3\ninput x12: i8 = 4\ninput x13: i8 = 5\ninput x14: i8 = 6\ninput x15: i8 = 7\nfeatures = [x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15]\nweights = [[-7, 3, -15, 5, -11, 3, 13, -3, -4, -6, -6, 14, -13, 4, -2, 10], [12, -10, -7, 13, -2, -5, 9, -16, -11, 13, 3, 11, 10, -8, -10, 2], [6, 14, 13, 0, 3, -7, -1, -11, 0, 4, 9, -14, -11, -14, 7, -2], [2, 0, -6, -10, -7, -12, -15, 11, -12, 14, -12, -16, 7, 9, -2, -4], [0, 13, 16, -4, -15, -16, -5, 2, 10, 14, 16, 2, -4, -16, 3, -6], [-9, 8, 0, 10, 2, -1, 10, -14, -1, 6, -11, -4, 16, 3, -15, 2], [5, -3, 13, -6, -9, 6, -8, -11, -13, 2, -2, 12, -14, 6, 14, -12], [8, -5, 16, -16, 11, 3, 2, -5, -10, -10, -11, -1, -11, 4, -5, 13], [9, 3, -14, -8, 12, 13, 9, 8, 16, -16, 10, 0, 1, -13, -4, -9], [6, 1, -15, 5, -4, -8, 10, -13, 9, 6, -16, -3, -10, 15, 12, -1], [-16, -3, -4, 8, -3, -3, -5, -8, 14, 3, 2, -14, -9, 15, 12, 16], [-9, -10, 7, -1, -12, 16, -15, 1, 12, 11, -10, -10, -3, -7, -7, -4], [1, -7, -2, -4, -10, 11, 14, 0, -13, -4, -16, -11, 1, -8, -10, -1], [-14, -7, -3, 0, 8, 2, 0, 11, 7, 2, 10, 15, -5, -2, 2, -1], [-7, -6, 4, 12, 10, -14, -5, -15, 6, -10, 0, -16, 7, 3, -8, 2], [3, -5, 9, -5, -14, -1, 5, 10, -11, -13, -8, -7, -16, -9, -3, 6]]\nscores = matmul(features, weights)\noutput label = argmax(scores)\noutput peak = at(scores, label)\n","low-precision":"input x: f32 = 0.7\nrounded = half([x, -0.35, 0.0625])\npacked = quantize(rounded, 0.125)\ndecoded = dequantize(packed, 0.125)\noutput binary16 = at(rounded, 0)\noutput code: i8 = at(packed, 0)\noutput restored = at(decoded, 0)\n","dense-int8":"input left: i8 = 6\ninput center: i8 = 3\ninput right: i8 = 2\nlayer = dense([left, center, right], [[2, -1], [-1, 2], [1, 1]], [3, 0])\noutput action = argmax(layer)\noutput score = at(layer, action)\n","rover":"use motion\n\nstruct Reading { distance, valid }\nenum Mode { Stop, Drive }\n\ninput distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    sample = Reading(distance, valid)\n    output pwm: u8 = motion.enabled(sample.valid, motion.duty(sample.distance, 15cm))\n    output mode: u8 = Mode.Stop\n    if pwm > 0 {\n        mode = Mode.Drive\n    }\n    check sample.valid == 1 or pwm == 0\n}\n","rover-bn":"ব্যবহার motion\n\nগঠন রিডিং { দূরত্ব, সচল }\nতালিকা দশা { থামো, চলো }\n\nইনপুট দূরত্ব: u16 = ৪২cm\nইনপুট সচল: u8 = ১\nপ্রতি ১০ms {\n    নমুনা = রিডিং(দূরত্ব, সচল)\n    আউটপুট গতি: u8 = motion.enabled(নমুনা.সচল, motion.duty(নমুনা.দূরত্ব, ১৫cm))\n    আউটপুট অবস্থা: u8 = দশা.থামো\n    যদি গতি > ০ {\n        অবস্থা = দশা.চলো\n    }\n    যাচাই নমুনা.সচল == ১ অথবা গতি == ০\n}\n","robot":"input distance: u16 = 42cm\ninput valid: u8 = 1\nevery 10ms {\n    output pwm: u8 = 0\n    if valid == 1 and distance > 15cm {\n        pwm = sat8(raw(distance - 15cm) / 2)\n    }\n    check valid == 1 or pwm == 0\n}\n","classifier":"# Three sensor features and three class scores\ninput left: i8 = 24\ninput center: i8 = 5\ninput right: i8 = 3\nx = [left, center, right]\nweights = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]\nscores = relu(matmul(weights, x))\noutput direction = argmax(scores)\noutput peak_score = at(scores, direction)\n","neuron":"input x0: i8 = 12\ninput x1: i8 = -4\ninput x2: i8 = 7\ninput bias: i16 = 3\nx = [x0, x1, x2]\nw = [2, -3, 4]\noutput activation: i8 = sat_i8(dot8(x, w) + bias)\n","hello":"price = 25\nquantity = 4\nprint price * quantity\n","motor":"input distance_cm: u16 = 42\ninput gain: u8 = 5\noutput pwm: u8 = 0\nif distance_cm > 15 {\n    set pwm = sat8((distance_cm - 15) * gain)\n}\ncheck distance_cm > 15 or pwm == 0\n","bangla":"ইনপুট দূরত্ব: u16 = ৪২\nআউটপুট গতি: u8 = ০\nযদি দূরত্ব > ১৫ {\n    বদলাও গতি = sat8((দূরত্ব - ১৫) * ৫)\n}\nদেখাও গতি\n","fixed":"input demand: q16 = 12.5\ngain = q16(0.25)\noutput scaled: q16 = demand * gain\n","pulse":"input count: u8 = 4\ncheck count \u003c= 8\nfn bit(n) => shl(1, n)\noutput mask: u8 = 0\nrepeat count as i {\n    mask = bor(mask, bit(i))\n    trace mask\n}\n","filter":"input sample: u8 = 80\nstate level: u8 = 0\nstate carry = 0\nmix = level * 3 + sample + carry\nlevel = mix / 4\ncarry = mix % 4\noutput filtered: u8 = level\n","voltage":"input raw_adc: u16 = 2048\ncheck raw_adc \u003c 4096\noutput volts: f32 = f32(raw_adc) * 3.3 / 4095.0\n","absolute":"input error = -25\noutput magnitude = error\nif error \u003c 0 {\n    magnitude = -error\n}\n","average":"input left = 40\ninput right = 72\noutput midpoint = (left + right) / 2\n","bangla-function":"ফাংশন দ্বিগুণ(মান) => মান * ২\nদেখাও দ্বিগুণ(২১)\n","bangla-loop":"ধরি মোট = ০\nবার ৫ হিসেবে মান {\n    বদলাও মোট = মোট + মান\n}\nদেখাও মোট\n","bangla-temp":"ইনপুট তাপ = ৩৩\nযদি তাপ > ৩০ {\n    দেখাও ১\n} নাহলে {\n    দেখাও ০\n}\n","bangla-timer":"প্রতি ২০ms {\n    স্মৃতি গণনা = ০\n    গণনা = গণনা + ১\n    দেখাও গণনা\n}\n","bangla-vector":"ধরি ওজন = [১, ২, ৩]\nদেখাও dot8(ওজন, [৪, ৫, ৬])\n","battery":"input cell = 3900mV\noutput low = cell \u003c 3.6V\n","between":"input temp = 23\noutput in_range = temp >= 18 and temp \u003c= 28\n","binary-class":"input x: i8 = -3\ninput y: i8 = 12\noutput decision = dot8([x, y], [2, 1]) > 0\n","blink":"every 500ms {\n    state led = 0\n    led = not led\n    output on = led\n}\n","brightness":"input value: u8 = 150\noutput gamma2 = value * value / 255\n","celsius":"input fahrenheit = 68.0\noutput celsius = (fahrenheit - 32.0) / 1.8\n","clear-bit":"input flags: u8 = 255\noutput clear = band(flags, 251)\n","clip":"use signal\ninput reading = 280\noutput bounded: u8 = signal.clip(reading, 0, 255)\n","convolution":"pixels = [2, 3, 4, 1, 7, 2, 3, 0, 5]\nkernel = [0, -1, 0, -1, 4, -1, 0, -1, 0]\noutput response = dot8(pixels, kernel)\n","counter":"state count = 0\ncount = count + 1\noutput ticks = count\n","dead-zone":"input stick: i8 = -4\noutput drive = stick\nif stick > -8 and stick \u003c 8 {\n    drive = 0\n}\n","debounce":"input button = 1\nstate held = 0\nif button {\n    held = sat8(held + 1)\n} else {\n    held = 0\n}\noutput down = held >= 3\n","delay-one":"input sample = 16\nstate last = 0\noutput delayed = last\nlast = sample\n","dequantize":"input q: i8 = -32\noutput value = f32(q) / 16.0\n","derivative":"input position = 24\nstate previous = 0\noutput delta = position - previous\nprevious = position\n","differential-drive":"input speed = 99\ninput turn = 26\noutput left = sat8(speed - turn)\noutput right = sat8(speed + turn)\n","distance":"input gap = 26cm\noutput margin = gap - 120mm\n","divider":"input supply = 5V\noutput half = supply / 2\n","divider-clock":"state phase = 0\nphase = (phase + 1) % 8\noutput pulse = phase == 0\n","dot-product":"v = [1, 2, 3, 4]\noutput dot = dot8(v, [-1, 0, 1, 2])\n","drift":"input sample = 132\ninput bias = 126\noutput corrected = sample - bias\n","duty":"input percent = 60pct\ncheck percent >= 0pct and percent \u003c= 100pct\noutput pwm = raw(percent) * 255 / 100\n","energy":"samples = [1, -2, 3, -4]\noutput energy = dot8(samples, samples)\n","even":"input wheel_ticks = 44\noutput is_even = wheel_ticks % 2 == 0\n","factorial":"input n = 6\ncheck n >= 0 and n \u003c= 12\noutput product = 1\nrepeat n as i {\n    product = product * (i + 1)\n}\n","falling-edge":"input signal = 0\nstate last = 1\noutput falling = last and not signal\nlast = signal\n","fibonacci":"a = 0\nb = 1\nrepeat 10 {\n    next = a + b\n    a = b\n    b = next\n}\nprint a\n","fir":"input sample: i8 = 40\nstate old = 0\nstate older = 0\noutput filtered = dot8([older, old, sample], [1, 2, 1]) / 4\nolder = old\nold = sample\n","fixed-average":"input a: q16 = 3.5\ninput b: q16 = 7.25\noutput midpoint = (a + b) / q16(2)\n","fixed-division":"input x: q16 = -5.25\noutput half = x / q16(2)\n","flags":"input ready: u8 = 1\ninput busy: u8 = 0\ninput fault: u8 = 1\ncheck ready \u003c= 1 and busy \u003c= 1 and fault \u003c= 1\noutput status: u8 = bor(bor(ready, shl(busy, 1)), shl(fault, 2))\n","float-filter":"input sensor = 24.5\nstate memory: f32 = 0.0\nmemory = memory * 0.75 + sensor * 0.25\noutput estimate = memory\n","gain-float":"input signal = 15.5\noutput amplified = signal * 1.25\n","gray-code":"input position: u8 = 37\noutput gray = bxor(position, shr(position, 1))\n","guard-divide":"input divisor = 0\noutput above = divisor != 0 and 100 / divisor > 3\n","high-pass":"input sample = 200\ntrack base = sample over 8\noutput detail = sample - base\n","hysteresis":"input temp = 37\nstate fan = 0\nif temp >= 35 {\n    fan = 1\n}\nif temp \u003c= 30 {\n    fan = 0\n}\noutput active = fan\n","integrator":"input error = 4\nstate total = 0\ntotal = total + error\noutput integral = total\n","left-shift":"input channel: u8 = 3\noutput select = shl(1, channel)\n","line-sensor":"input reflectance: u16 = 350\noutput dark = reflectance \u003c 400\n","mac":"input bias = 100\noutput accumulator = mac8(bias, -3, 5)\n","matrix-multiply":"a = [[1, 2], [3, 4]]\nb = [[5, 6], [7, 8]]\np = matmul(a, b)\noutput diagonal = at(p, 0) + at(p, 3)\n","matrix-vector":"matrix = [[1, 2, -1], [-2, 0, 4]]\nvector = [4, 3, 7]\nscores = matmul(matrix, vector)\noutput winner = argmax(scores)\n","maximum":"input left = 3\ninput right = 7\noutput peak = left\nif right > left {\n    peak = right\n}\n","median-three":"input a = 14\ninput b = 43\ninput c = 20\noutput median = a\nif (a \u003c= b and b \u003c= c) or (c \u003c= b and b \u003c= a) {\n    median = b\n}\nif (a \u003c= c and c \u003c= b) or (b \u003c= c and c \u003c= a) {\n    median = c\n}\n","millimeters":"input length = 1.5m\noutput mm = raw(length)\n","minimum":"input a = 17\ninput b = 12\noutput near = a\nif b \u003c a {\n    near = b\n}\n","nibbles":"input byte: u8 = 190\noutput upper = shr(byte, 4)\noutput lower = band(byte, 15)\n","pack-byte":"input high = 10\ninput low = 4\ncheck high \u003c= 15 and low \u003c= 15\noutput packed: u8 = bor(shl(high, 4), low)\n","pair":"struct Pair { left, right }\nfn center(pair) => (pair.left + pair.right) / 2\ninput left = 15cm\ninput right = 27cm\nsensors = Pair(left, right)\noutput midpoint = center(sensors)\n","parity":"input byte: u8 = 23\noutput parity = 0\nrepeat 8 as i {\n    parity = bxor(parity, band(shr(byte, i), 1))\n}\n","peak-hold":"input value = 93\nstate highest = 0\nif value > highest {\n    highest = value\n}\noutput peak = highest\n","pool-average":"patch = [[9, 6], [4, 1]]\noutput mean = sum(patch) / len(patch)\n","pool-max":"patch = [[4, 9], [7, 3]]\noutput peak = at(patch, argmax(patch))\n","popcount":"input word: u16 = 346\noutput count = 0\nrepeat 16 as i {\n    count = count + band(shr(word, i), 1)\n}\n","proportional":"input target = 60\ninput measured = 42\noutput drive = sat8((target - measured) * 6)\n","proximity":"input range = 90mm\noutput close = range \u003c 12cm\n","pulse-delay":"input time = 2ms\noutput edge = time + 350us\n","quantize":"input x = 3.25\noutput q: i8 = sat_i8(i32(x * 16.0))\n","ratio":"input total = 500\ninput passed = 479\ncheck total > 0\noutput rate = passed * 100 / total\n","relu":"x = [-4, 2, -8, 10]\noutput energy = sum(relu(x))\n","rescale":"input adc: u16 = 512\ncheck adc \u003c= 1023\noutput duty = adc * 255 / 1023\n","reverse-duty":"input duty: u8 = 70\noutput inverse: u8 = 255 - duty\n","rising-edge":"input button = 1\nstate last = 0\noutput rising = button and not last\nlast = button\n","rotation":"input heading = 370deg\noutput wrapped = heading % 360deg\n","sample-rate":"input period = 5ms\ncheck period > 0us\noutput hz = 1s / period\n","servo":"input angle = 90deg\ncheck angle >= 0deg and angle \u003c= 180deg\noutput width = 1000us + 1000us * raw(angle) / 180\n","set-bit":"input flags: u8 = 1\noutput enabled = bor(flags, 8)\n","signed-byte":"input byte: u8 = 240\noutput signed = byte\nif byte >= 128 {\n    signed = byte - 256\n}\n","slew":"input target = 12\nstate value = 0\nif value \u003c target {\n    value = value + 1\n} else {\n    if value > target {\n        value = value - 1\n    }\n}\noutput ramp = value\n","smooth-cm":"input distance = 35cm\ntrack mean = distance over 3\noutput alert = mean \u003c 10cm\n","speed":"input encoder = 30\nevery 20ms {\n    state last = 0\n    output ticks_per_s = (encoder - last) * 50\n    last = encoder\n}\n","square":"fn squared(x) => x * x\nprint squared(9)\n","steering":"input left = 21\ninput right = 45\noutput correction = sat_i8((right - left) * 2)\n","swap-bytes":"input word: u16 = 4660\noutput swapped = bor(shl(word, 8), shr(word, 8))\n","temperature":"input celsius = 25.0\noutput fahrenheit = celsius * 1.8 + 32.0\n","time-budget":"input spent = 750us\noutput left = 1ms - spent\n","timeout":"input age = 60ms\noutput stale = age > 50ms\n","toggle-bit":"input flags: u8 = 40\noutput toggled = bxor(flags, 8)\n","tracking-difference":"input value = 40\ntrack fast = value over 2\ntrack slow = value over 10\noutput change = fast - slow\n","triangle":"input count = 10\noutput total = 0\nrepeat count as i {\n    total = total + i + 1\n}\n","truncation":"input value = -3.75\noutput integer = i32(value)\n","two-layer":"x = [2, 6]\nhidden = relu(matmul([[1, 2], [-1, 1]], x))\noutput score = dot8(hidden, [4, -2])\n","valid-reading":"input valid = 0\ninput sensor = 255\noutput value = 0\nif valid {\n    value = sensor\n}\n","vector-matrix":"v = [4, -1]\nw = [[1, 3, 2], [4, 1, -1]]\ny = matmul(v, w)\noutput first = at(y, 0)\n","vector-sum":"v = [5, 8, 13]\noutput total = sum(v)\n","velocity-q":"input v: q16 = 2.5\noutput moved = v * q16(0.25)\n","voltage-window":"input rail = 3.3V\noutput good = rail >= 3100mV and rail \u003c= 3500mV\n","weighted-average":"input x = 20.0\ninput y = 30.0\noutput blend = x * 0.3 + y * 0.7\n"};
 'use strict';
 const $ = (id) => document.getElementById(id),
   code = $('code'),
@@ -2799,6 +2923,7 @@ const title = (k) =>
   ({
     track: lang('Two-line filter', 'দুই লাইনের ফিল্টার'),
     'track-bn': 'বাংলা ফিল্টার',
+    bench16: lang('INT8 · 16 channels', 'INT8 · ১৬ চ্যানেল'),
     imported: lang('Sensor classifier · ONNX', 'সেন্সর শ্রেণিবিন্যাস · ONNX'),
     ai: 'Dense + Softmax',
     'ai-bn': 'বাংলা শ্রেণিবিন্যাস',
@@ -3205,7 +3330,7 @@ function edit() {
   $('inputs').replaceChildren();
   $('warning').textContent = '';
   $('inlabel').textContent = '';
-  $('saveC').disabled = tabs[0].disabled = true;
+  $('optimize').disabled = $('saveC').disabled = tabs[0].disabled = true;
   $('memory').textContent = '';
   $('csource').textContent = 'Run your edits first.';
   $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে Run চাপো।');
@@ -3216,6 +3341,39 @@ function edit() {
   stats = '';
   show('output');
 }
+function displayNative() {
+  const optimize = $('optimize').checked;
+  const baseline = Rai.check(code.value, { optimize: false });
+  const active = optimize ? info : baseline;
+  $('csource').textContent = Rai.emitC(code.value, { optimize });
+  const root = $('memory');
+  root.replaceChildren();
+  const title = el('div', null, 'row spread');
+  title.append(el('b', lang('Scratch array', 'অস্থায়ী অ্যারে')), el('b', active.scratchBytes + ' B'));
+  const bars = el('div', null, 'native-track');
+  const bar = el('div');
+  bar.style.width =
+    (100 * active.scratchBytes) / Math.max(info.scratchBytes, baseline.scratchBytes) + '%';
+  bars.append(bar);
+  const note =
+    lang('Reference', 'সাধারণ') +
+    ' ' +
+    baseline.scratchBytes +
+    ' B · ' +
+    lang('Optimized', 'অপ্টিমাইজড') +
+    ' ' +
+    info.scratchBytes +
+    ' B · ' +
+    lang('Direct constants', 'ধ্রুবক') +
+    ' ' +
+    active.constantBytes +
+    ' B';
+  root.append(title, bars, el('small', note));
+  if (info.modules.length) root.append(el('div', info.modules.join(', ')));
+}
+$('optimize').onchange = () => {
+  if (!dirty) displayNative();
+};
 function run(reset = false, preferLab = false) {
   stop();
   show('output');
@@ -3230,15 +3388,8 @@ function run(reset = false, preferLab = false) {
       $('warning').textContent = info.warnings
         .map((w) => 'Line ' + w.line + ' · ' + w.message)
         .join('\n');
-      $('csource').textContent = Rai.emitC(code.value);
-      $('memory').textContent =
-        lang('Register array', 'রেজিস্টার অ্যারে') +
-        ' · ' +
-        info.originalBytes +
-        ' → ' +
-        info.scratchBytes +
-        ' B' +
-        (info.modules.length ? ' · ' + info.modules.join(', ') : '');
+      displayNative();
+      $('optimize').disabled = false;
       $('saveC').disabled = false;
       dirty = false;
       lab();
@@ -3259,6 +3410,13 @@ function lesson() {
     'track-bn': [
       'ধাপে ৪ মানে কী?',
       'নতুন মানের এক ভাগের সঙ্গে আগের ফলের তিন ভাগ মেলে। Strong চাপলে ধাপে ৮ হবে। সবুজ রেখার পরিবর্তন দেখো।',
+    ],
+    bench16: [
+      lang('Where do the weights go?', 'ওজনগুলো কোথায় থাকে?'),
+      lang(
+        'Open C99 and toggle Optimize tensors. The scratch array drops from 1,152 to 128 bytes. The model uses 256 bytes of constant weights.',
+        'C99 খুলে টেনসর অপ্টিমাইজেশন চালু করে দেখো। অস্থায়ী অ্যারে ১,১৫২ থেকে ১২৮ বাইটে নেমে আসে। ধ্রুবক ওজনের জন্য লাগে ২৫৬ বাইট।',
+      ),
     ],
     imported: [
       lang('Which reading is largest?', 'কোন সেন্সরের মান বেশি?'),
@@ -3433,6 +3591,7 @@ function translate() {
   for (const [key, list] of Object.entries({
     lang: ['বাংলা', 'English'],
     guide: ['Guide', 'গাইড'],
+    optLabel: ['Optimize tensors', 'টেনসর অপ্টিমাইজেশন'],
     aiQuick: ['Try AI', 'AI চালাও'],
     open: ['Open', 'খোলো'],
     save: ['Save', 'রাখো'],
@@ -3455,10 +3614,11 @@ function translate() {
 $('lang').onclick = () => {
   bn = !bn;
   translate();
-  if (id === 'imported' && code.value === examples.imported && !dirty && vm) {
+  if (['imported', 'bench16'].includes(id) && code.value === examples[id] && !dirty && vm) {
     $('example').value = id;
     lesson();
     controls();
+    displayNative();
     render(false);
     return;
   }

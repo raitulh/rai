@@ -13,6 +13,7 @@ const flag = (k) => {
 const json = flag('--json'),
   strict = flag('--strict'),
   bn = flag('--bn'),
+  optimize = !flag('--no-opt'),
   llvm = flag('--llvm');
 let workspace;
 let src = '',
@@ -79,10 +80,17 @@ rai llvm FILE -o NEW.ll          Emit LLVM IR via C99 and Clang
 rai object FILE -o NEW.o [--llvm]  Build a linkable kernel
 rai build FILE -o NEW [--llvm]   Build an executable
 --scratch BYTES                  Limit C register array bytes
+--no-opt                         Use the reference native tensor lowering
+rai bench [--llvm] [--json]      Compare native INT8 builds on this CPU
 rai doctor                       Check the environment
 Use - for stdin. Input overrides use base units.`,
     );
   if (['--version', '-v'].includes(cmd)) return console.log(rai.version);
+  if (cmd === 'bench') {
+    if (args.length !== 1 || !optimize || maxScratchBytes !== undefined || strict || bn)
+      usage('Use rai bench [--llvm] [--json].');
+    return require('./tools/native-bench').benchmark({ llvm, json });
+  }
   if (cmd === 'doctor') {
     const cc = require('child_process').spawnSync(
       process.env.CC || (process.platform === 'win32' ? 'gcc' : 'cc'),
@@ -172,7 +180,7 @@ Use - for stdin. Input overrides use base units.`,
   }
   if (llvm && !['build', 'object', 'llvm'].includes(cmd)) usage('Use --llvm with build or object.');
   workspace = require('./src/project').project(file, read);
-  const options = { strict, maxScratchBytes, loadModule: workspace.loadModule };
+  const options = { strict, optimize, maxScratchBytes, loadModule: workspace.loadModule };
   phase = 'io';
   src = read(file);
   phase = 'compile';
@@ -195,7 +203,9 @@ Use - for stdin. Input overrides use base units.`,
             info.scratchBytes +
             ' scratch bytes (before reuse ' +
             info.originalBytes +
-            ')',
+            ') · ' +
+            info.constantBytes +
+            ' bytes of direct constants',
     );
   if (cmd === 'ir') return console.log(JSON.stringify(rai.compile(src, options), null, 2));
   if (['build', 'llvm', 'object'].includes(cmd)) {

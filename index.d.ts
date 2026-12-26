@@ -20,6 +20,8 @@ export interface Info {
   outputs: Port[];
   registers: number;
   scratchBytes: number;
+  constantBytes: number;
+  optimized: boolean;
   originalBytes: number;
   modules: string[];
   instructions: number;
@@ -28,6 +30,7 @@ export interface Info {
 }
 export interface Options {
   strict?: boolean;
+  optimize?: boolean;
   debug?: boolean;
   maxScratchBytes?: number;
   modules?: Record<string, string>;

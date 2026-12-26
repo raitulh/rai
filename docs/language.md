@@ -1,6 +1,6 @@
-# Rai 0.5 alpha · Language reference
+# Rai 0.6 alpha · Language reference
 
-[Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
+[Native tensor storage and benchmarks](phase-7.md) · [Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
 
 A source file describes one tick. The host supplies readings and a state object. The tick runs statements in order. Successful ticks commit new state and outputs together. A failure reports a one-based line and leaves the prior values intact. A tick does not sleep.
 
@@ -68,7 +68,9 @@ Integer arithmetic is promoted to checked i32. Integer and fixed-point division 
 
 All quantities are stored as whole base units. `1.2cm` becomes 12 mm. `42cm` cannot fit in a u8 because 420 exceeds 255. Add, compare or assign only matching dimensions. Multiply by a scalar, divide by a scalar, or divide matching units for an integer ratio. Use `raw(x)` to explicitly remove the dimension. Percent uses `pct` to keep `%` as remainder.
 
-## Tensors\n\nSee [AI inference](phase-6.md) for dense layers, FP32, quantization, automatic differentiation and ONNX conversion.
+## Tensors
+
+See [AI inference](phase-6.md) for dense layers, FP32, quantization, automatic differentiation and ONNX conversion.
 
 Use rectangular row-major integer or FP32 vectors and matrices. Local tensors are immutable snapshots. Ports are scalar. `at(tensor, index)` uses a checked, zero-based flat index. `len` counts lanes, `sum` checks i32 accumulation, `argmax` returns the first maximum's flat index and `relu` replaces negatives with zero.
 

@@ -1,4 +1,4 @@
-const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.5.0-alpha.1"};
+const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.6.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -352,10 +352,24 @@ const { fail } = require('./parser');
 // Non-overlapping live intervals can share slots in the native register array.
 // Whole tensors are kept contiguous. Endpoints at the same instruction overlap.
 function layout(p, options) {
+  if (options.optimize !== undefined && typeof options.optimize !== 'boolean')
+    throw new TypeError('optimize must be boolean.');
+  // Each data instruction creates a unique immutable tensor. Keep its logical
+  // register for the VM and debugger, but omit it from native live intervals.
+  const optimized = options.optimize !== false;
+  const constants = Object.create(null);
+  let constantBytes = 0;
+  if (optimized)
+    for (const op of p.ops) {
+      if (op.op !== 'data') continue;
+      const compact = op.to.type === 'i32' && op.values.every((x) => x >= -128 && x <= 127);
+      constants[op.to.i] = compact ? 'i8' : op.to.type;
+      constantBytes += op.to.count * (compact ? 1 : 4);
+    }
   const ranges = new Map(),
     loops = [];
   function touch(r, pc) {
-    if (!r) return;
+    if (!r || constants[r.i]) return;
     let t = ranges.get(r.i);
     if (!t) ranges.set(r.i, (t = { id: r.i, size: r.count || 1, first: pc }));
     t.last = pc;
@@ -412,7 +426,15 @@ function layout(p, options) {
         'Kernel needs ' + scratchBytes + ' scratch bytes. Budget is ' + budget + '.',
       );
   }
-  return { slot, words, scratchBytes, originalBytes: Math.max(1, p.regs) * 4 };
+  return {
+    slot,
+    words,
+    scratchBytes,
+    constants,
+    constantBytes,
+    optimized,
+    originalBytes: Math.max(1, p.regs) * 4,
+  };
 }
 module.exports = { layout };
 
@@ -1180,9 +1202,30 @@ function generateC(p) {
   put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const ref = (x) => 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const { constants, optimized } = p.layout;
+  const data = new Map();
+  for (const o of p.ops) {
+    if (o.op !== 'data' || !constants[o.to.i]) continue;
+    data.set(o.to.i, o.values);
+    put(
+      'static const ' +
+        ctypes[constants[o.to.i]] +
+        ' rai_d' +
+        o.to.i +
+        '[] = {' +
+        o.values.map((x) => lit(x, o.to.type)).join(', ') +
+        '};',
+    );
+    put('(void)rai_d' + o.to.i + ';');
+  }
+  const ref = (x) =>
+    constants[x.i]
+      ? 'rai_d' + x.i + '[0]'
+      : 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
   const lane = (x, i) =>
-    'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
+    constants[x.i]
+      ? 'rai_d' + x.i + '[' + i + ']'
+      : 'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
   p.ops.forEach((o, ix) => {
@@ -1314,6 +1357,7 @@ function generateC(p) {
         args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
         break;
       case 'data':
+        if (constants[to.i]) break;
         put(
           '{ static const ' +
             ctypes[to.type] +
@@ -1340,7 +1384,7 @@ function generateC(p) {
             put('double ratio=(double)' + x + '/(double)' + b + ';');
             put(y + '=ratio<=-128.0?-128:(ratio>=127.0?127:rai_round_even((float)ratio));');
           } else {
-            range(x, -128, 127);
+            if (constants[A.i] !== 'i8') range(x, -128, 127);
             put(y + '=(float)' + x + '*' + b + ';');
             guard(finite(y));
           }
@@ -1377,29 +1421,63 @@ function generateC(p) {
       case 'matmul': {
         const fp = A.type === 'f32';
         if (!fp) {
-          put('#ifdef RAI_ACCEL_I8');
-          for (const src of [A, B]) loop(src.count, () => range(lane(src, 'j'), -128, 127));
-          const ptr = (x) => '&r[' + p.layout.slot[x.i] + ']';
+          // A lane is reused in several products. Validate it once per operand.
+          // The compiler caps k at 4096, so every valid INT8 dot product fits i32.
+          if (!optimized) put('#ifdef RAI_ACCEL_I8');
+          for (const src of [A, B]) {
+            if (constants[src.i] !== 'i8') loop(src.count, () => range(lane(src, 'j'), -128, 127));
+          }
+          if (optimized) put('#ifdef RAI_ACCEL_I8');
+          put('{');
+          // Keep the existing accelerator ABI. Adapters take contiguous 32-bit slots.
+          for (const id of new Set([A.i, B.i])) {
+            if (data.has(id))
+              put(
+                'static const RaiSlot wide' +
+                  id +
+                  '[] = {' +
+                  data
+                    .get(id)
+                    .map((x) => '{' + lit(x, 'i32') + '}')
+                    .join(', ') +
+                  '};',
+              );
+          }
+          const ptr = (x) => (data.has(x.i) ? 'wide' + x.i : '&r[' + p.layout.slot[x.i] + ']');
           guard('RAI_ACCEL_I8(' + [ptr(A), ptr(B), ptr(to), o.m, o.k, o.cols].join(',') + ')!=0');
+          put('}');
           put('#else');
         }
         put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
-        loop(o.cols, () => {
-          put((fp ? 'float' : 'int32_t') + ' total=0;');
-          put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
-          const left = lane(A, 'i*' + o.k + '+k'),
-            right = lane(B, 'k*' + o.cols + '+j');
-          if (fp) {
-            put('volatile float product=' + left + '*' + right + '; total+=product;');
-            guard(finite('total'));
-          } else {
-            range(left, -128, 127);
-            range(right, -128, 127);
-            put('total += ' + left + ' * ' + right + ';');
-          }
+        if (optimized && !fp && o.cols >= 4) {
+          // Contiguous reads from each weight row, independent output columns.
+          const y = lane(to, 'i*' + o.cols + '+j');
+          // Shapes are nonempty. Seed from row zero to avoid a library memset
+          // on freestanding targets that do not provide the C runtime.
+          loop(o.cols, () => put(y + '=' + lane(A, 'i*' + o.k) + '*' + lane(B, 'j') + ';'));
+          put('for(uint32_t k=1; k<' + o.k + 'U; ++k){');
+          put('const int32_t x=' + lane(A, 'i*' + o.k + '+k') + ';');
+          loop(o.cols, () => put(y + '+=x*' + lane(B, 'k*' + o.cols + '+j') + ';'));
           put('}');
-          put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
-        });
+        } else
+          loop(o.cols, () => {
+            put((fp ? 'float' : 'int32_t') + ' total=0;');
+            put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
+            const left = lane(A, 'i*' + o.k + '+k'),
+              right = lane(B, 'k*' + o.cols + '+j');
+            if (fp) {
+              put('volatile float product=' + left + '*' + right + '; total+=product;');
+              guard(finite('total'));
+            } else {
+              if (!optimized) {
+                range(left, -128, 127);
+                range(right, -128, 127);
+              }
+              put('total += ' + left + ' * ' + right + ';');
+            }
+            put('}');
+            put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+          });
         put('}');
         if (!fp) put('#endif');
         break;
@@ -1914,6 +1992,8 @@ function check(src, opts) {
     warnings: p.warnings,
     modules: p.modules,
     scratchBytes: p.layout.scratchBytes,
+    constantBytes: p.layout.constantBytes,
+    optimized: p.layout.optimized,
     originalBytes: p.layout.originalBytes,
     periodUs: p.periodUs,
     instructions: p.ops.length,

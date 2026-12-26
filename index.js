@@ -24,6 +24,8 @@ function check(src, opts) {
     warnings: p.warnings,
     modules: p.modules,
     scratchBytes: p.layout.scratchBytes,
+    constantBytes: p.layout.constantBytes,
+    optimized: p.layout.optimized,
     originalBytes: p.layout.originalBytes,
     periodUs: p.periodUs,
     instructions: p.ops.length,

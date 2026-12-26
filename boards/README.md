@@ -32,10 +32,53 @@ Record board revision, framework, build flags, errors and missed intervals. Save
 
 ## Replaying a firmware loop
 
-For repeatable tests the preview used PlatformIO Espressif 32 9.0.0 with Arduino 4.0.0 and ST STM32 20.1.0 with Arduino 3.1.0. With both firmware ELF files present, install the Python requirements in tests/requirements.txt and run the following from the project root.
+For repeatable tests the preview used PlatformIO Espressif 32 9.0.0 with Arduino 4.0.0 and ST STM32 20.1.0 with Arduino 3.1.0. With all four firmware ELF files present, including the two inference builds below, install the Python requirements in tests/requirements.txt and run the following from the project root.
 
 ~~~sh
 python tests/boards.py
 ~~~
 
 The replay uses the compiler's symbol names, the firmware ABI and synthetic time. Other SDK versions may require updates to the harness. No flash operation is performed.
+
+## Serial inference
+
+Two additional environments compile the [16-channel model](../examples/bench16.rai) for the same boards. The AI sketch accepts signed bytes over serial and returns a label, peak score and elapsed microseconds. The sketch has no motor control or GPIO outputs. Each environment builds a separate firmware image.
+
+~~~sh
+node tools/build.js
+pio run -d boards -e esp32-c3-ai
+pio run -d boards -e stm32f4-ai
+~~~
+
+| Board | Inference environment | Linked static RAM | Flash |
+| --- | --- | ---: | ---: |
+| ESP32-C3-DevKitM-1 | esp32-c3-ai | 14,160 B | 277,997 B |
+| NUCLEO-F401RE | stm32f4-ai | 1,264 B | 11,604 B |
+
+These PlatformIO figures include the Arduino framework with the SDKs listed above. Runtime stack usage and free heap require separate measurements. All four builds passed. The linked loops were replayed in Unicorn, with serial and the microsecond clock stubbed. Each inference image passed 256 split requests and checks for invalid messages, recovery and counter rollover. No board was attached during release testing.
+
+### From a real serial port
+
+Use a matching development board with actuators disconnected. An upload replaces existing firmware. Keep a backup if needed. Select the matching environment and port in PlatformIO, then upload the AI sketch for that board. Close other serial monitors before testing. The host script requires Node, Python 3.10+ and pyserial. Opening the serial port can reset the board. Replace COM5 with the actual port of the prepared device.
+
+~~~sh
+python -m pip install -r tools/requirements-serial.txt
+python -m serial.tools.list_ports
+python tools/board_check.py --port COM5 --count 256 --save capture.csv
+python tools/board_check.py --replay capture.csv
+~~~
+
+Only the named port is opened. The first step on the wire is a version handshake. The host checks both outputs and the sequence number against a deterministic Rai VM run. Only verified responses are saved, with exclusive file creation. A missing or corrupt record stops the check. Replay uses the recorded frame count and recreates inputs from the same seed. Retain the board revision, SDK, clock settings and commit with each capture. A timer value of zero can reflect clock resolution. The timing covers one kernel call, excluding serial transit.
+
+### Without a board
+
+The virtual test uses a POSIX pseudo-terminal, the real Python client and the compiled sketch with host serial functions. It needs a C++17 compiler and pyserial. The ELF replay uses the four PlatformIO builds and the Python packages in tests/requirements.txt. Both tests have synthetic clocks.
+
+~~~sh
+python tests/serial_link.py
+python tests/boards.py
+~~~
+
+### Wire format
+
+Use 115200 baud, 8N1, ASCII, LF endings and one outstanding request. Send a question mark followed by LF for the RAI7,16 greeting. A request starts with R followed by 38 uppercase hex digits representing a two-byte big-endian sequence, 16 two's-complement signed bytes and the XOR of the preceding 18 bytes. End with LF. A successful reply has five comma-separated fields R, sequence, label, peak and microseconds. Errors begin with E. The receiver discards an overlong line through its next LF. This protocol is for a local test bench.

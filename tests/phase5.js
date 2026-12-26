@@ -97,19 +97,27 @@ assert.equal(rai.check('').scratchBytes, 4);
 function compare(src, frames) {
   const p = rai.compile(src),
     remap = structuredClone(p);
+  // Model read-only storage as disjoint slots following the scratch array.
+  const slots = { ...p.layout.slot };
+  let words = p.layout.words;
+  for (const o of p.ops)
+    if (o.op === 'data' && p.layout.constants[o.to.i]) {
+      slots[o.to.i] = words;
+      words += o.to.count;
+    }
   const seen = new Set();
   function move(r) {
     if (!r || seen.has(r)) return;
     seen.add(r);
-    r.i = p.layout.slot[r.i];
-    assert.ok(r.i >= 0 && r.i + (r.count || 1) <= p.layout.words);
+    r.i = slots[r.i];
+    assert.ok(r.i >= 0 && r.i + (r.count || 1) <= words);
   }
   for (const o of remap.ops) {
     move(o.to);
     o.args.forEach(move);
   }
   for (const port of [...remap.inputs, ...remap.states, ...remap.outputs]) move(port.r);
-  remap.regs = p.layout.words;
+  remap.regs = words;
   const a = machine(p),
     b = machine(remap);
   for (const input of frames) assert.deepEqual(a.tick(input), b.tick(input));

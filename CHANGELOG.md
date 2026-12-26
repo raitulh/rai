@@ -1,3 +1,10 @@
+# Rai 0.6.0-alpha.1
+
+- [Native tensor optimization](docs/phase-7.md) reads immutable tables directly and validates INT8 operands before the inner products. Use --no-opt to compare generated code.
+- The C99 tab shows scratch and constant storage in English or Bangla. Its export follows the toggle.
+- Run rai bench for repeatable host measurements with both C99 and LLVM builds.
+- [Serial inference](boards/README.md#serial-inference) adds a host verifier, a virtual serial test and two firmware builds. Physical validation is pending.
+
 # Rai 0.5.0-alpha.1
 
 - [AI inference](docs/phase-6.md) with FP32 tensors, dense layers, softmax, binary16 rounding and symmetric INT8 quantization.

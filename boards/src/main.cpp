@@ -1,3 +1,4 @@
+#ifndef RAI_SERIAL_AI
 // Serial bench demonstration. No actuator or GPIO writes.
 #include <Arduino.h>
 #include "robot.h"
@@ -31,3 +32,4 @@ void loop() {
   Serial.println(err);
   if (!err) ++sequence;
 }
+#endif

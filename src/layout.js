@@ -3,10 +3,24 @@ const { fail } = require('./parser');
 // Non-overlapping live intervals can share slots in the native register array.
 // Whole tensors are kept contiguous. Endpoints at the same instruction overlap.
 function layout(p, options) {
+  if (options.optimize !== undefined && typeof options.optimize !== 'boolean')
+    throw new TypeError('optimize must be boolean.');
+  // Each data instruction creates a unique immutable tensor. Keep its logical
+  // register for the VM and debugger, but omit it from native live intervals.
+  const optimized = options.optimize !== false;
+  const constants = Object.create(null);
+  let constantBytes = 0;
+  if (optimized)
+    for (const op of p.ops) {
+      if (op.op !== 'data') continue;
+      const compact = op.to.type === 'i32' && op.values.every((x) => x >= -128 && x <= 127);
+      constants[op.to.i] = compact ? 'i8' : op.to.type;
+      constantBytes += op.to.count * (compact ? 1 : 4);
+    }
   const ranges = new Map(),
     loops = [];
   function touch(r, pc) {
-    if (!r) return;
+    if (!r || constants[r.i]) return;
     let t = ranges.get(r.i);
     if (!t) ranges.set(r.i, (t = { id: r.i, size: r.count || 1, first: pc }));
     t.last = pc;
@@ -63,6 +77,14 @@ function layout(p, options) {
         'Kernel needs ' + scratchBytes + ' scratch bytes. Budget is ' + budget + '.',
       );
   }
-  return { slot, words, scratchBytes, originalBytes: Math.max(1, p.regs) * 4 };
+  return {
+    slot,
+    words,
+    scratchBytes,
+    constants,
+    constantBytes,
+    optimized,
+    originalBytes: Math.max(1, p.regs) * 4,
+  };
 }
 module.exports = { layout };

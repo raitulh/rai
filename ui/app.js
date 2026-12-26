@@ -30,6 +30,7 @@ const title = (k) =>
   ({
     track: lang('Two-line filter', 'দুই লাইনের ফিল্টার'),
     'track-bn': 'বাংলা ফিল্টার',
+    bench16: lang('INT8 · 16 channels', 'INT8 · ১৬ চ্যানেল'),
     imported: lang('Sensor classifier · ONNX', 'সেন্সর শ্রেণিবিন্যাস · ONNX'),
     ai: 'Dense + Softmax',
     'ai-bn': 'বাংলা শ্রেণিবিন্যাস',
@@ -436,7 +437,7 @@ function edit() {
   $('inputs').replaceChildren();
   $('warning').textContent = '';
   $('inlabel').textContent = '';
-  $('saveC').disabled = tabs[0].disabled = true;
+  $('optimize').disabled = $('saveC').disabled = tabs[0].disabled = true;
   $('memory').textContent = '';
   $('csource').textContent = 'Run your edits first.';
   $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে Run চাপো।');
@@ -447,6 +448,39 @@ function edit() {
   stats = '';
   show('output');
 }
+function displayNative() {
+  const optimize = $('optimize').checked;
+  const baseline = Rai.check(code.value, { optimize: false });
+  const active = optimize ? info : baseline;
+  $('csource').textContent = Rai.emitC(code.value, { optimize });
+  const root = $('memory');
+  root.replaceChildren();
+  const title = el('div', null, 'row spread');
+  title.append(el('b', lang('Scratch array', 'অস্থায়ী অ্যারে')), el('b', active.scratchBytes + ' B'));
+  const bars = el('div', null, 'native-track');
+  const bar = el('div');
+  bar.style.width =
+    (100 * active.scratchBytes) / Math.max(info.scratchBytes, baseline.scratchBytes) + '%';
+  bars.append(bar);
+  const note =
+    lang('Reference', 'সাধারণ') +
+    ' ' +
+    baseline.scratchBytes +
+    ' B · ' +
+    lang('Optimized', 'অপ্টিমাইজড') +
+    ' ' +
+    info.scratchBytes +
+    ' B · ' +
+    lang('Direct constants', 'ধ্রুবক') +
+    ' ' +
+    active.constantBytes +
+    ' B';
+  root.append(title, bars, el('small', note));
+  if (info.modules.length) root.append(el('div', info.modules.join(', ')));
+}
+$('optimize').onchange = () => {
+  if (!dirty) displayNative();
+};
 function run(reset = false, preferLab = false) {
   stop();
   show('output');
@@ -461,15 +495,8 @@ function run(reset = false, preferLab = false) {
       $('warning').textContent = info.warnings
         .map((w) => 'Line ' + w.line + ' · ' + w.message)
         .join('\n');
-      $('csource').textContent = Rai.emitC(code.value);
-      $('memory').textContent =
-        lang('Register array', 'রেজিস্টার অ্যারে') +
-        ' · ' +
-        info.originalBytes +
-        ' → ' +
-        info.scratchBytes +
-        ' B' +
-        (info.modules.length ? ' · ' + info.modules.join(', ') : '');
+      displayNative();
+      $('optimize').disabled = false;
       $('saveC').disabled = false;
       dirty = false;
       lab();
@@ -490,6 +517,13 @@ function lesson() {
     'track-bn': [
       'ধাপে ৪ মানে কী?',
       'নতুন মানের এক ভাগের সঙ্গে আগের ফলের তিন ভাগ মেলে। Strong চাপলে ধাপে ৮ হবে। সবুজ রেখার পরিবর্তন দেখো।',
+    ],
+    bench16: [
+      lang('Where do the weights go?', 'ওজনগুলো কোথায় থাকে?'),
+      lang(
+        'Open C99 and toggle Optimize tensors. The scratch array drops from 1,152 to 128 bytes. The model uses 256 bytes of constant weights.',
+        'C99 খুলে টেনসর অপ্টিমাইজেশন চালু করে দেখো। অস্থায়ী অ্যারে ১,১৫২ থেকে ১২৮ বাইটে নেমে আসে। ধ্রুবক ওজনের জন্য লাগে ২৫৬ বাইট।',
+      ),
     ],
     imported: [
       lang('Which reading is largest?', 'কোন সেন্সরের মান বেশি?'),
@@ -664,6 +698,7 @@ function translate() {
   for (const [key, list] of Object.entries({
     lang: ['বাংলা', 'English'],
     guide: ['Guide', 'গাইড'],
+    optLabel: ['Optimize tensors', 'টেনসর অপ্টিমাইজেশন'],
     aiQuick: ['Try AI', 'AI চালাও'],
     open: ['Open', 'খোলো'],
     save: ['Save', 'রাখো'],
@@ -686,10 +721,11 @@ function translate() {
 $('lang').onclick = () => {
   bn = !bn;
   translate();
-  if (id === 'imported' && code.value === examples.imported && !dirty && vm) {
+  if (['imported', 'bench16'].includes(id) && code.value === examples[id] && !dirty && vm) {
     $('example').value = id;
     lesson();
     controls();
+    displayNative();
     render(false);
     return;
   }

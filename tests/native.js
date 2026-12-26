@@ -143,6 +143,68 @@ int main(void){
     'input d:q16=5.5\noutput outval=d/q16(2)',
     'if(rai_step(&in,&out)||out.p0_outval!=180224)return 1;',
   );
+  // Full matrix output, branch-local constants, mixed dynamic lanes and fault rollback.
+  for (const optimize of [true, false]) {
+    for (const k of [1, 3, 16, 31]) {
+      const x = Array.from({ length: 2 }, (_, i) =>
+        Array.from({ length: k }, (_, j) => ((i * 79 + j * 27) % 256) - 128),
+      );
+      const w = Array.from({ length: k }, (_, i) =>
+        Array.from({ length: 7 }, (_, j) => ((i * 91 + j * 101) % 256) - 128),
+      );
+      const y = x.flatMap((row) => w[0].map((_, j) => row.reduce((a, v, t) => a + v * w[t][j], 0)));
+      const src =
+        'z=matmul(' +
+        JSON.stringify(x) +
+        ',' +
+        JSON.stringify(w) +
+        ')\n' +
+        y.map((_, i) => 'output lane' + i + '=at(z,' + i + ')').join('\n');
+      execute(
+        rai.emitC(src, { optimize }) +
+          'int main(void){RaiInputs a=RAI_DEFAULT_INPUTS; RaiOutputs b={0};if(rai_step(&a,&b))return 1;' +
+          y.map((v, i) => 'if(b.p' + i + '_lane' + i + '!=(' + v + '))return 2;').join('') +
+          'return 0;}',
+      );
+    }
+    const src = [
+      'input x=0',
+      'state count=0',
+      'count=count+1',
+      'output y=0',
+      'if x!=0 {',
+      'v=matmul([x,2],[[1,2,3,4],[5,6,7,8]])',
+      'y=at(v,3)',
+      '}',
+    ].join('\n');
+    execute(
+      rai.emitC(src, { optimize }) +
+        `
+int main(void) {
+    RaiInputs a=RAI_DEFAULT_INPUTS; RaiOutputs out={0}; RaiState s=RAI_DEFAULT_STATE;
+    for(int i=-131;i<=131;i++){
+      a.p0_x=i;
+      int old=s.p0_count,prev=out.p0_y;
+      int e=rai_tick(&a,&out,&s);
+      if(i < -128 || i>127){if(e!=6||old!=s.p0_count||prev!=out.p0_y)return 1;}
+      else if(e||s.p0_count!=old+1||out.p0_y!=(i?4*i+16:0))return 2;
+    }
+    return 0;
+}`,
+    );
+  }
+  test(
+    'x=[-128,0,127]\noutput y=sum(dequantize(x,1.0))',
+    'if(rai_step(&in,&out)||out.p0_y!=-1.0f)return 1;',
+  );
+  test(
+    'input x=0\noutput y=0\nif x>0 { y=dot8([1],[128]) }',
+    'if(rai_step(&in,&out)){return 1;} in.p0_x=1;if(rai_step(&in,&out)!=3)return 2;',
+  );
+  test(
+    'output y=at([-2147483648,2147483647],0)',
+    'if(rai_step(&in,&out)||out.p0_y!=INT32_MIN)return 1;',
+  );
   const vector = Array(32).fill(1),
     data = JSON.stringify(Array(32).fill(vector));
   test(

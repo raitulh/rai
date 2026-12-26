@@ -1,4 +1,4 @@
-"""Execute two linked Arduino loops with synthetic time and serial calls.
+"""Execute linked robot and inference firmware with synthetic time and serial calls.
 Use builds made with the toolchains in boards/README.md. Symbols and ABI are SDK-specific.
 """
 
@@ -11,7 +11,7 @@ from elftools.elf.elffile import ELFFile
 import unicorn as u, unicorn.riscv_const as rv, unicorn.arm_const as arm, subprocess
 
 
-def validate(board, folder):
+def validate(board, folder, ai=False):
     stm = board == "stm32f4"
     if stm:
         vm = u.Uc(u.UC_ARCH_ARM, u.UC_MODE_THUMB | u.UC_MODE_MCLASS)
@@ -32,7 +32,9 @@ def validate(board, folder):
             rv.UC_RISCV_REG_RA,
         )
     pages = set()
-    with open("boards/.pio/build/" + board + "/firmware.elf", "rb") as stream:
+    with open(
+        "boards/.pio/build/" + board + ("-ai" if ai else "") + "/firmware.elf", "rb"
+    ) as stream:
         elf = ELFFile(stream)
         syms = {
             s.name: s["st_value"]
@@ -53,6 +55,8 @@ def validate(board, folder):
     vm.mem_map(0x10000000, 0x11000)
     vm.reg_write(sp, 0x10010000)
     loop = syms["loop" if stm else "_Z4loopv"]
+    if ai:
+        return serial_ai(vm, syms, loop, board, r0, pc, sp, lr)
     out = []
 
     def fake_io(vm, addr, size, name):
@@ -96,6 +100,67 @@ def validate(board, folder):
     )
 
 
-with tempfile.TemporaryDirectory() as folder:
-    for target in ("stm32f4", "esp32-c3"):
-        validate(target, folder)
+def serial_ai(vm, syms, loop, board, r0, pc, sp, lr):
+    from collections import deque
+    import sys
+
+    sys.path.insert(0, str(Path("tools").resolve()))
+    import board_check as bc
+
+    pending = deque()
+    replies = []
+    now = 0xFFFFFFF8
+
+    def emulate_io(vm, addr, size, name):
+        nonlocal now
+        if name == "micros":
+            vm.reg_write(r0, now)
+            now = (now + 11) & 0xFFFFFFFF
+        elif name == "rai_read_byte":
+            vm.reg_write(r0, pending.popleft() if pending else 0xFFFFFFFF)
+        elif name == "rai_send":
+            ptr = vm.reg_read(r0)
+            replies.append(bytes(vm.mem_read(ptr, 48)).split(b"\0", 1)[0])
+        vm.reg_write(pc, vm.reg_read(lr))
+
+    for name in ("micros", "rai_read_byte", "rai_send"):
+        addr = syms[name] & ~1
+        vm.hook_add(u.UC_HOOK_CODE, emulate_io, user_data=name, begin=addr, end=addr)
+
+    def pump(data):
+        pending.extend(data)
+        vm.reg_write(lr, 0x10010000 | (board == "stm32f4"))
+        try:
+            vm.emu_start(loop, 0x10010000, count=60000)
+        except u.UcError:
+            print(board, "PC", hex(vm.reg_read(pc)), "return", hex(vm.reg_read(lr)))
+            raise
+        assert vm.reg_read(pc) == 0x10010000 and vm.reg_read(sp) == 0x10010000
+
+    for payload, reply in [
+        (b"BAD\n", b"E,frame\n"),
+        (b"R" + b"0" * 37 + b"1\n", b"E,xor\n"),
+        (b"?\n", b"RAI7,16\n"),
+    ]:
+        pump(payload)
+        assert replies.pop() == reply
+    xs = bc.vectors(256)
+    for seq, (values, target) in enumerate(zip(xs, bc.reference(xs), strict=True)):
+        msg = bc.request(seq, values)
+        pump(msg[:9])
+        assert not replies
+        pump(msg[9:])
+        assert len(replies) == 1 and not pending
+        assert bc.check(replies.pop(), seq, target) == 11
+    print(
+        board,
+        "256 serial inference replies matched the VM. Synthetic clock and UART.",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        for target in ("stm32f4", "esp32-c3"):
+            validate(target, folder)
+            validate(target, folder, ai=True)

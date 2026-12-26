@@ -11,6 +11,7 @@ const pinned = [
   'ai',
   'ai-bn',
   'imported',
+  'bench16',
   'low-precision',
   'dense-int8',
   'rover',
@@ -85,3 +86,4 @@ fs.writeFileSync('boards/src/robot.h', rai.emitC(examples.robot));
 console.log(entries.length + ' examples, standalone HTML and robot.h built');
 fs.writeFileSync('editors/vscode/engine.js', wrap + '\nmodule.exports=Rai;\n');
 fs.writeFileSync('docs/index.html', html);
+fs.writeFileSync('boards/src/bench16.h', rai.emitC(examples.bench16));

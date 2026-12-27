@@ -1,0 +1,7 @@
+input x: f32 = 0.7
+rounded = half([x, -0.35, 0.0625])
+packed = quantize(rounded, 0.125)
+decoded = dequantize(packed, 0.125)
+output binary16 = at(rounded, 0)
+output code: i8 = at(packed, 0)
+output restored = at(decoded, 0)

@@ -703,3 +703,102 @@ dialog::backdrop {
     max-height: clamp(165px, calc(100dvh - 707px), 250px);
   }
 }
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.presets button {
+  border: 1px solid var(--edge);
+  background: #f4f3ff;
+  color: #39308b;
+}
+.presets button:hover {
+  background: #e6e2ff;
+}
+.scores {
+  padding: 1.1rem 1.25rem;
+  background: #121b35;
+  border-radius: 15px;
+  color: white;
+}
+.scores .row b {
+  color: #59eed0;
+}
+.scores small {
+  color: #c5cce0;
+  display: block;
+  margin-top: 1rem;
+  font-size: 0.8rem;
+}
+.scoreRow {
+  display: grid;
+  grid-template-columns: 4rem 1fr 4.5rem;
+  gap: 8px;
+  align-items: center;
+  margin: 0.85rem 0;
+  font-size: 0.87rem;
+}
+.scoreRow b {
+  text-align: right;
+  font: 500 0.85rem var(--mono);
+}
+.trackbar {
+  height: 0.6rem;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #364461;
+}
+.trackbar div {
+  height: 100%;
+  background: #9a93fb;
+  border-radius: 5px;
+}
+.winner .trackbar div {
+  background: #59eed0;
+}
+.winner {
+  color: #59eed0;
+}
+.native-mode {
+  margin: 16px 0;
+  padding: 14px;
+  background: #f5f5ff;
+  border: 1px solid #e0def6;
+  border-radius: 10px;
+}
+.native-mode label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.native-mode input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #5847df;
+}
+#memory:not(:empty) {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+#memory small {
+  font-size: 0.8rem;
+}
+.native-track {
+  border-radius: 6px;
+  height: 7px;
+  background: #dfdef4;
+  overflow: hidden;
+  margin: 7px 0;
+}
+.native-track > div {
+  background: #5847df;
+  height: 100%;
+  border-radius: inherit;
+}

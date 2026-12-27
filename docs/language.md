@@ -1,4 +1,6 @@
-# Rai 0.3 · Language reference
+# Rai 0.10 alpha · Language reference
+
+[Native tensor storage and benchmarks](phase-7.md) · [Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
 
 A source file describes one tick. The host supplies readings and a state object. The tick runs statements in order. Successful ticks commit new state and outputs together. A failure reports a one-based line and leaves the prior values intact. A tick does not sleep.
 
@@ -68,9 +70,11 @@ All quantities are stored as whole base units. `1.2cm` becomes 12 mm. `42cm` can
 
 ## Tensors
 
-Use rectangular row-major integer vectors and matrices. Local tensors are immutable snapshots. Ports are scalar. `at(tensor, index)` uses a checked, zero-based flat index. `len` counts lanes, `sum` checks i32 accumulation, `argmax` returns the first maximum's flat index and `relu` replaces negatives with zero.
+See [AI inference](phase-6.md) for dense layers, FP32, quantization, automatic differentiation and ONNX conversion.
 
-`matmul(a, b)` accepts vector/vector, matrix/vector, vector/matrix and matrix/matrix shapes with matching inner dimensions. Inputs must fit signed INT8, accumulation uses signed i32. `dot8` accepts two vectors only. `mac8(acc, x, y)` adds one signed INT8 product. Clamp intermediate values explicitly if they are outside the next layer's range. The example weights are illustrative.
+Use rectangular row-major integer or FP32 vectors and matrices. Local tensors are immutable snapshots. Ports are scalar. `at(tensor, index)` uses a checked, zero-based flat index. `len` counts lanes, `sum` checks i32 accumulation, `argmax` returns the first maximum's flat index and `relu` replaces negatives with zero.
+
+`matmul(a, b)` accepts vector/vector, matrix/vector, vector/matrix and matrix/matrix shapes with matching inner dimensions. Integer inputs must fit signed INT8 and use i32 accumulation. FP32 tensors require matching FP32 operands and use FP32 products and sums. `dot8` accepts two vectors only. `mac8(acc, x, y)` adds one signed INT8 product. Clamp intermediate values explicitly if they are outside the next layer's range. The example weights are illustrative.
 
 `band`, `bor`, `bxor` take unsigned 16-bit values. `shl` and `shr` use an unsigned 16-bit operand and a shift of 0 through 15, dropping bits outside the word.
 
@@ -78,6 +82,7 @@ Use rectangular row-major integer vectors and matrices. Local tensors are immuta
 
 | English | বাংলা |
 | --- | --- |
+| use, struct, enum | ব্যবহার, গঠন, তালিকা |
 | input, output, state, every | ইনপুট, আউটপুট, স্মৃতি, প্রতি |
 | track, over, let, set | মসৃণ, ধাপে, ধরি, বদলাও |
 | print / show, trace, check | দেখাও, ধাপ, যাচাই |
@@ -93,3 +98,20 @@ Type names, built-ins and unit suffixes keep their English spelling.
 ## CLI
 
 Use `node rai.js --help` for commands. `run` accepts base-unit numeric overrides, `--frames` accepts a JSON array of 1 to 1,024 records up to 1 MiB. Frame batches share one machine, stop at the first error and cap total output and operations. `check` compiles without executing. `fmt` formats to stdout or a fresh path. `c` exports C. `build` invokes a local GCC-compatible compiler specified by `CC`. Output files must be new. `-` reads stdin. Use `--json` with run or check. Exit codes are 0 for success, 1 for language errors, 2 for usage and 3 for other failures.
+
+## Signal windows and transpose
+
+- `conv1d(x, kernel, stride)` slides a vector across a signal from left to right. It computes a dot product at each position. This is valid cross-correlation with no kernel reversal or padding. Use matching f32 vectors or integer vectors. Integer input and kernel values must all fit in signed INT8, even at unused positions. The integer result is i32.
+- `maxpool1d(x, width, stride)` keeps the maximum in each complete window. A tie routes the derivative through the first maximum.
+- `transpose(matrix)` swaps rows and columns of a rank-two tensor without changing element type.
+
+For both window operations, width cannot exceed the signal length. Window and stride arguments are unitless integer constants from 1 through 4096. The output length is `1 + floor((length - width) / stride)`. Incomplete windows are ignored. There is a compiler work limit of one million window elements per operation, including input and kernel validation for integer convolution.
+
+~~~rai
+x = [2, 2, 9, 5, 1, 1]
+delta = conv1d(x, [-1, 1], 1)
+peaks = maxpool1d(relu(delta), 2, 2)
+output rise = at(peaks, 0)
+~~~
+
+The differences are [0, 7, −4, −4, 0]. Pooling after ReLU gives [7, 0]. Find [more examples and host APIs](phase-10.md).

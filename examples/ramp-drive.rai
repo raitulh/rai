@@ -1,0 +1,9 @@
+use robotics
+
+input target: i16 = 120
+input valid: u8 = 1
+state previous: i16 = 0
+every 10ms {
+    previous = robotics.gate(robotics.slew(previous, target, 8), valid)
+    output command: i16 = previous
+}

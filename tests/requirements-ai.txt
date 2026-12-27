@@ -1,0 +1,2 @@
+-r ../tools/requirements-onnx.txt
+onnxruntime>=1.20,<2

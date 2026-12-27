@@ -8,6 +8,22 @@ const examples = {};
 const pinned = [
   'track',
   'track-bn',
+  'wheels',
+  'wheels-bn',
+  'ramp-drive',
+  'feedback',
+  'shared',
+  'edges',
+  'edges-bn',
+  'ai',
+  'ai-bn',
+  'imported',
+  'bench16',
+  'sparse16',
+  'low-precision',
+  'dense-int8',
+  'rover',
+  'rover-bn',
   'robot',
   'classifier',
   'neuron',
@@ -29,9 +45,21 @@ for (const k of new Set([...pinned, ...entries])) {
   rai.run(source);
   examples[k] = source;
 }
-const lib = ['src/parser', 'src/math', 'src/compiler', 'src/c99', 'src/sim', 'index']
+const lib = [
+  'src/parser',
+  'src/layout',
+  'src/modules',
+  'src/math',
+  'src/compiler',
+  'src/c99',
+  'src/sdk',
+  'src/sim',
+  'src/inference',
+  'index',
+]
   .map((k) => {
     const code = read(k + '.js')
+      .replaceAll("require('../package.json')", "require('./package.json')")
       .replaceAll("require('./src/", "require('./")
       .replaceAll('require("./src/', 'require("./');
     return (
@@ -63,7 +91,22 @@ if (!html.includes('const Rai=') || !html.includes('const examples='))
 fs.writeFileSync('Rai-Playground.html', html);
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
-fs.writeFileSync('boards/src/robot.h', rai.emitC(examples.robot));
+fs.writeFileSync('boards/src/robot.h', rai.emitSDK(examples.robot));
 console.log(entries.length + ' examples, standalone HTML and robot.h built');
 fs.writeFileSync('editors/vscode/engine.js', wrap + '\nmodule.exports=Rai;\n');
 fs.writeFileSync('docs/index.html', html);
+fs.copyFileSync('editors/vscode/engine.js', 'python/rai/engine.js');
+fs.writeFileSync('boards/src/bench16.h', rai.emitC(examples.bench16));
+require('./learn');
+const direct = rai.compile(examples.wheels);
+const kernel = require('../src/rv32').generate(direct, 'S').bytes;
+fs.writeFileSync('boards/src/wheels.S', '#ifdef RAI_DIRECT_RV32\n' + kernel + '#endif\n');
+fs.writeFileSync(
+  'boards/src/wheels.h',
+  [
+    '/* Generated from examples/wheels.rai. All buffers hold 32-bit words. */',
+    '#define WHEEL_SCRATCH_WORDS ' + direct.layout.words,
+    'extern "C" int32_t rai_rv32_tick(const int32_t*, int32_t*, int32_t*, int32_t*, uint32_t);',
+    '',
+  ].join('\n'),
+);

@@ -1,0 +1,3 @@
+use limits
+# Preserve the stop distance, then convert the remaining gap to a duty value.
+fn duty(distance, stop) => limits.byte(raw(distance - stop) / 2)

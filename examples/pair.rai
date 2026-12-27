@@ -1,0 +1,6 @@
+struct Pair { left, right }
+fn center(pair) => (pair.left + pair.right) / 2
+input left = 15cm
+input right = 27cm
+sensors = Pair(left, right)
+output midpoint = center(sensors)

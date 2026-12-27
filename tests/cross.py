@@ -28,7 +28,10 @@ platforms = {
     "x86_64-linux-gnu": [],
 }
 checks = {
+    "sparse16": ("int8_t", list(range(-128, 128))),
+    "bench16": ("int8_t", list(range(-128, 128))),
     "track": ("int32_t", [80, 80, 80, 0, -48, -82, 100, -341] * 8),
+    "rover": ("uint16_t", [420, 150, 660, 420, 90, 380] * 10),
     "robot": ("uint16_t", [420, 150, 660, 420, 90, 380] * 10),
     "classifier": ("int8_t", list(range(-32, 32))),
     "fixed": ("int32_t", [i * 65536 for i in range(-32, 32)]),
@@ -36,22 +39,38 @@ checks = {
 
 
 def harness(name, ctype, values):
+    import json, re
+
+    if name in ("bench16", "sparse16"):
+        w = json.loads(
+            re.search(
+                r"^weights = (.+)$", Path("examples/" + name + ".rai").read_text(), re.M
+            )[1]
+        )
     results = []
     level = carry = 0
     for i, x in enumerate(values):
-        if name == "track":
+        if name in ("bench16", "sparse16"):
+            v = [x] + list(range(-7, 8))
+            results.append(
+                max(sum(v[i] * w[i][j] for i in range(16)) for j in range(16))
+            )
+        elif name == "track":
             total = level * 3 + x + carry
             level = int(total / 4)
             carry = total - 4 * level
             results.append(level)
-        elif name == "robot":
+        elif name in ("robot", "rover"):
             results.append(min(255, max(0, (x - 150) // 2)) if i % 6 != 3 else 0)
         elif name == "classifier":
             results.append(0 if x >= 5 else 1)
         elif name == "fixed":
             results.append(x // 4)
     field, answer = {
+        "sparse16": ("x0", "peak"),
+        "bench16": ("x0", "peak"),
         "track": ("sample", "level"),
+        "rover": ("distance", "pwm"),
         "robot": ("distance", "pwm"),
         "classifier": ("left", "direction"),
         "fixed": ("demand", "scaled"),
@@ -75,9 +94,10 @@ int verify(void){
         + field
         + """=samples[i];
         """
-        + ("in.p1_valid=i%6!=3;" if name == "robot" else "")
+        + ("in.p1_valid=i%6!=3;" if name in ("robot", "rover") else "")
         + """
-        if(rai_tick(&in,&out,&memory)||out.p0_"""
+        if(rai_tick(&in,&out,&memory)||out."""
+        + ("p1_" if name in ("bench16", "sparse16") else "p0_")
         + answer
         + """!=expected[i])return i+1;
     }
@@ -119,7 +139,16 @@ def emulate(file, thumb):
 
 with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
-    for name in [*checks, "voltage", "neuron", "pulse", "track-bn", "filter"]:
+    for name in [
+        *checks,
+        "dense-int8",
+        "low-precision",
+        "voltage",
+        "neuron",
+        "pulse",
+        "track-bn",
+        "filter",
+    ]:
         dest = directory / (name + ".c")
         subprocess.run(
             ["node", "rai.js", "c", "examples/" + name + ".rai", dest], check=True
@@ -141,7 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ]
         for f in sorted(directory.glob("*.c")):
             subprocess.run([*cmd, "-c", f, "-o", directory / "kernel.o"], check=True)
-        print(target, "9 object builds", flush=True)
+        print(target, len(list(directory.glob("*.c"))), "object builds", flush=True)
         if target.startswith(("thumb", "riscv", "wasm")):
             for name, args in checks.items():
                 f = directory / "test.src"

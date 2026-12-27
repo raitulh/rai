@@ -1,0 +1,10 @@
+ব্যবহার robotics
+
+ইনপুট গতি: i16 = ১২০
+ইনপুট বাঁক: i16 = ৩০
+ইনপুট সচল: u8 = ১
+প্রতি ১০ms {
+    দিক = robotics.deadband(বাঁক, ৫)
+    আউটপুট বাম: i16 = robotics.gate(robotics.left(গতি, দিক), সচল)
+    আউটপুট ডান: i16 = robotics.gate(robotics.right(গতি, দিক), সচল)
+}

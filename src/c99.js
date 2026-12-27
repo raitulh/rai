@@ -10,10 +10,16 @@ const ctypes = {
   q16: 'int32_t',
   f32: 'float',
 };
-const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
-function generateC(p) {
+const lit = (n, type) =>
+  type === 'f32' ? n.toExponential(9) + 'f' : n === -2147483648 ? 'INT32_MIN' : String(n);
+function generateC(p, { sparse = true } = {}) {
   const code = [
-    '/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */',
+    '/* Rai ' +
+      require('../package.json').version +
+      '. Q16.16 fields use signed raw integer storage. */',
+    '#define RAI_SCRATCH_BYTES ' + p.layout.scratchBytes + 'UL',
+    '#define RAI_CONSTANT_BYTES ' + p.layout.constantBytes + 'UL',
+    '#define RAI_SCRATCH_WORDS ' + p.layout.words + 'UL',
     '#include <stdint.h>',
     '#include <float.h>',
     '#ifndef RAI_TRACE',
@@ -23,6 +29,22 @@ function generateC(p) {
   ];
   const line = (s) => code.push(s),
     put = (s) => line('    ' + s);
+  if (p.ops.some((o) => o.op === 'softmax')) line('#include <math.h>');
+  line('typedef union { int32_t i; float f; } RaiSlot;');
+  if (p.ops.some((o) => o.op === 'matmul' && o.to.type === 'i32')) {
+    line('#ifdef RAI_ACCEL_I8');
+    line(
+      'int32_t RAI_ACCEL_I8(const RaiSlot*,const RaiSlot*,RaiSlot*,uint32_t,uint32_t,uint32_t);',
+    );
+    line('#endif');
+  }
+  if (p.ops.some((o) => o.op === 'half' || o.op === 'quantize')) {
+    line('static int32_t rai_round_even(float x){');
+    put('float a=x<0?-x:x; int32_t n=(int32_t)a; float f=a-(float)n;');
+    put('if(f>0.5f || (f==0.5f && (n&1)))++n;');
+    put('return x<0?-n:n;');
+    line('}');
+  }
   for (const [type, fields] of [
     ['Inputs', p.inputs],
     ['Outputs', p.outputs],
@@ -43,15 +65,46 @@ function generateC(p) {
       '#define RAI_DEFAULT_' +
         name +
         ' { ' +
-        (list.map((x) => lit(x.value)).join(', ') || 0) +
+        (list.map((x) => lit(x.value, x.type)).join(', ') || 0) +
         ' }',
     );
-  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
-  put('union { int32_t i; float f; } r[' + Math.max(1, p.regs) + '];');
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state);');
+  line(
+    'int32_t rai_tick_into(const RaiInputs *in, RaiOutputs *out, RaiState *state, RaiSlot *r, uint32_t words) {',
+  );
+  put('if (!in || !out || !state || !r) return -2;');
+  put('if (words < RAI_SCRATCH_WORDS) return -3;');
+  put(
+    'typedef char RaiStorageCheck[sizeof(RaiSlot)*RAI_SCRATCH_WORDS==RAI_SCRATCH_BYTES ? 1 : -1];',
+  );
+  put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const ref = (x) => 'r[' + x.i + '].' + (x.type === 'f32' ? 'f' : 'i');
-  const lane = (x, i) => 'r[' + x.i + '+(' + i + ')].i';
+  const { constants, owners, optimized } = p.layout;
+  const data = new Map();
+  for (const o of p.ops) {
+    if (o.op !== 'data' || !constants[o.to.i]) continue;
+    data.set(o.to.i, o.values);
+    if (owners[o.to.i] !== o.to.i) continue;
+    put(
+      'static const ' +
+        ctypes[constants[o.to.i]] +
+        ' rai_d' +
+        o.to.i +
+        '[] = {' +
+        o.values.map((x) => lit(x, o.to.type)).join(', ') +
+        '};',
+    );
+    put('(void)rai_d' + o.to.i + ';');
+  }
+  const ref = (x) =>
+    constants[x.i]
+      ? 'rai_d' + owners[x.i] + '[0]'
+      : 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const lane = (x, i) =>
+    constants[x.i]
+      ? 'rai_d' + owners[x.i] + '[' + i + ']'
+      : 'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
   p.ops.forEach((o, ix) => {
@@ -92,7 +145,7 @@ function generateC(p) {
         assign(a);
         break;
       case 'lit':
-        assign(lit(o.value));
+        assign(lit(o.value, to.type));
         break;
       case 'track':
         put('w=(int64_t)' + d + ' * ' + (o.n - 1) + ' + ' + a + ' + ' + b + ';');
@@ -183,27 +236,190 @@ function generateC(p) {
         args.forEach((x, i) => put(lane(to, i) + ' = ' + ref(x) + ';'));
         break;
       case 'data':
-        put('{ static const int32_t data[] = {' + o.values.map(lit).join(', ') + '};');
+        if (constants[to.i]) break;
+        put(
+          '{ static const ' +
+            ctypes[to.type] +
+            ' data[] = {' +
+            o.values.map((x) => lit(x, to.type)).join(', ') +
+            '};',
+        );
         loop(to.count, () => put(lane(to, 'j') + ' = data[j];'));
         put('}');
         break;
-      case 'matmul':
-        put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
-        loop(o.cols, () => {
-          put('int32_t total=0;');
-          put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
-          const left = lane(A, 'i*' + o.k + '+k'),
-            right = lane(B, 'k*' + o.cols + '+j');
-          range(left, -128, 127);
-          range(right, -128, 127);
-          put('total += ' + left + ' * ' + right + '; }');
-          put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+      case 'half':
+      case 'quantize':
+      case 'dequantize': {
+        if (op !== 'half') guard(b + ' <= 0.0f');
+        loop(A.count || 1, () => {
+          const x = lane(A, 'j'),
+            y = lane(to, 'j');
+          if (op === 'half') {
+            put('float x=' + x + '; float mag=x<0?-x:x;');
+            guard('mag>=65520.0f');
+            put('float q=0x1p-24f; while(mag>=2048.0f*q)q*=2.0f;');
+            put(y + '=(float)rai_round_even(x/q)*q;');
+          } else if (op === 'quantize') {
+            put('double ratio=(double)' + x + '/(double)' + b + ';');
+            put(y + '=ratio<=-128.0?-128:(ratio>=127.0?127:rai_round_even((float)ratio));');
+          } else {
+            if (constants[A.i] !== 'i8') range(x, -128, 127);
+            put(y + '=(float)' + x + '*' + b + ';');
+            guard(finite(y));
+          }
         });
+        break;
+      }
+      case 'softmax': {
+        put('{ float top=' + a + '; float total=0;');
+        loop(A.count, () => put('if(' + lane(A, 'j') + '>top)top=' + lane(A, 'j') + ';'));
+        loop(A.count, () => {
+          put('double diff=(double)' + lane(A, 'j') + '-top;');
+          put(lane(to, 'j') + '=diff < -104.0 ? 0.0f : expf((float)diff);');
+          put('total+=' + lane(to, 'j') + ';');
+        });
+        loop(A.count, () => put(lane(to, 'j') + '/=total;'));
         put('}');
         break;
+      }
+      case 'bias':
+        loop(A.count, () => {
+          const y = lane(to, 'j'),
+            left = lane(A, 'j'),
+            right = lane(B, 'j');
+          if (A.type === 'f32') {
+            put(y + '=' + left + '+' + right + ';');
+            guard(finite(y));
+          } else {
+            put('w=(int64_t)' + left + '+' + right + ';');
+            guard('w<INT32_MIN || w>INT32_MAX');
+            put(y + '=(int32_t)w;');
+          }
+        });
+        break;
+      case 'transpose':
+        loop(to.count, () =>
+          put(
+            lane(to, 'j') +
+              '=' +
+              lane(A, '(j%' + o.rows + 'U)*' + o.cols + 'U+j/' + o.rows + 'U') +
+              ';',
+          ),
+        );
+        break;
+      case 'conv1d':
+      case 'maxpool1d': {
+        const conv = op === 'conv1d',
+          fp = A.type === 'f32',
+          start = 'j*' + o.stride + 'U';
+        if (conv && !fp)
+          for (const x of [A, B])
+            if (constants[x.i] !== 'i8') loop(x.count, () => range(lane(x, 'j'), -128, 127));
+        loop(to.count, () => {
+          const x = lane(A, start + '+k');
+          put((fp ? 'float' : 'int32_t') + ' total=' + (conv ? '0' : lane(A, start)) + ';');
+          put('for(uint32_t k=' + (conv ? 0 : 1) + '; k<' + o.width + 'U; ++k){');
+          if (!conv) put('if(' + x + '>total)total=' + x + ';');
+          else if (fp) {
+            put('volatile float product=' + x + '*' + lane(B, 'k') + '; total+=product;');
+            guard(finite('total'));
+          } else put('total+=' + x + '*' + lane(B, 'k') + ';');
+          put('}');
+          put(lane(to, 'j') + '=total;');
+        });
+        break;
+      }
+      case 'matmul': {
+        const fp = A.type === 'f32';
+        if (!fp) {
+          // A lane is reused in several products. Validate it once per operand.
+          // The compiler caps k at 4096, so every valid INT8 dot product fits i32.
+          if (!optimized) put('#ifdef RAI_ACCEL_I8');
+          for (const src of [A, B]) {
+            if (constants[src.i] !== 'i8') loop(src.count, () => range(lane(src, 'j'), -128, 127));
+          }
+          if (optimized) put('#ifdef RAI_ACCEL_I8');
+          put('{');
+          // Keep the existing accelerator ABI. Adapters take contiguous 32-bit slots.
+          for (const id of new Set([A.i, B.i])) {
+            if (data.has(id))
+              put(
+                'static const RaiSlot wide' +
+                  id +
+                  '[] = {' +
+                  data
+                    .get(id)
+                    .map((x) => '{' + lit(x, 'i32') + '}')
+                    .join(', ') +
+                  '};',
+              );
+          }
+          const ptr = (x) => (data.has(x.i) ? 'wide' + x.i : '&r[' + p.layout.slot[x.i] + ']');
+          guard('RAI_ACCEL_I8(' + [ptr(A), ptr(B), ptr(to), o.m, o.k, o.cols].join(',') + ')!=0');
+          put('}');
+          put('#else');
+        }
+        put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
+        // Bound emitted code size. Preserve the original fuel charge and validate
+        // every source lane, even lanes with zero weight. FP32 order is unchanged.
+        const weights =
+          sparse &&
+          !fp &&
+          o.cols <= 32 &&
+          B.count <= 256 &&
+          constants[B.i] === 'i8' &&
+          data.get(B.i);
+        if (weights && weights.filter(Boolean).length * 4 <= weights.length) {
+          put('/* sparse INT8 projection */');
+          for (let j = 0; j < o.cols; j++) {
+            const terms = [];
+            for (let k = 0; k < o.k; k++) {
+              const weight = weights[k * o.cols + j];
+              if (weight) terms.push(lane(A, 'i*' + o.k + '+' + k) + ' * (' + weight + ')');
+            }
+            put(lane(to, 'i*' + o.cols + '+' + j) + ' = ' + (terms.join(' + ') || '0') + ';');
+          }
+        } else if (optimized && !fp && o.cols >= 4) {
+          // Contiguous reads from each weight row, independent output columns.
+          const y = lane(to, 'i*' + o.cols + '+j');
+          // Shapes are nonempty. Seed from row zero to avoid a library memset
+          // on freestanding targets that do not provide the C runtime.
+          loop(o.cols, () => put(y + '=' + lane(A, 'i*' + o.k) + '*' + lane(B, 'j') + ';'));
+          put('for(uint32_t k=1; k<' + o.k + 'U; ++k){');
+          put('const int32_t x=' + lane(A, 'i*' + o.k + '+k') + ';');
+          loop(o.cols, () => put(y + '+=x*' + lane(B, 'k*' + o.cols + '+j') + ';'));
+          put('}');
+        } else
+          loop(o.cols, () => {
+            put((fp ? 'float' : 'int32_t') + ' total=0;');
+            put('for(uint32_t k=0; k<' + o.k + 'U; ++k){');
+            const left = lane(A, 'i*' + o.k + '+k'),
+              right = lane(B, 'k*' + o.cols + '+j');
+            if (fp) {
+              put('volatile float product=' + left + '*' + right + '; total+=product;');
+              guard(finite('total'));
+            } else {
+              if (!optimized) {
+                range(left, -128, 127);
+                range(right, -128, 127);
+              }
+              put('total += ' + left + ' * ' + right + ';');
+            }
+            put('}');
+            put(lane(to, 'i*' + o.cols + '+j') + ' = total;');
+          });
+        put('}');
+        if (!fp) put('#endif');
+        break;
+      }
       case 'sum':
         assign('0');
-        loop(A.count, () => wide('(int64_t)' + d + ' + ' + lane(A, 'j')));
+        loop(A.count, () => {
+          if (A.type === 'f32') {
+            put(d + '+=' + lane(A, 'j') + ';');
+            guard(finite(d));
+          } else wide('(int64_t)' + d + ' + ' + lane(A, 'j'));
+        });
         break;
       case 'at':
         range(b, 0, A.count - 1);
@@ -262,6 +478,10 @@ function generateC(p) {
     );
   put('return 0;');
   line('}');
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
+  put('RaiSlot scratch[RAI_SCRATCH_WORDS];');
+  put('return rai_tick_into(in, out, state, scratch, RAI_SCRATCH_WORDS);');
+  line('}');
   line(
     'int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }',
   );
@@ -270,6 +490,7 @@ function generateC(p) {
 typedef struct { uint32_t last; uint8_t started; } RaiClock;
 /* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
 int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    if (!clock || !in || !out || !state || !missed) return -2;
     uint32_t elapsed = now - clock->last;
     *missed = 0;
     if (clock->started && elapsed < RAI_PERIOD_US) return -1;

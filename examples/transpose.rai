@@ -1,0 +1,5 @@
+input sample: f32 = 3.0
+weights = transpose([[1.0, 2.0], [0.5, -1.0], [1.0, 0.0]])
+scores = matmul([sample, 1.0], weights)
+output best = argmax(scores)
+output score = at(scores, best)

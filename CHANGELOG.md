@@ -1,3 +1,11 @@
+# Rai 0.8.0-alpha.1
+
+- [Native sensor streams](docs/phase-9.md) keep state between numeric records with either host compiler route.
+- Step through recorded VM instructions with `rai debug`, inspect scalar writes and replay failures without device I/O.
+- Generate a C99 device header with `rai sdk` or `emitSDK`. The ESP32-C3 and STM32F4 serial examples use the adapter.
+- Specialize small sparse INT8 weights and compare against the dense implementation with `rai bench --sparse`.
+- Bundle the updated VS Code extension and 117 examples.
+
 # Rai 0.7.0-alpha.1
 
 - Install and smoke-test the CLI with `npm run setup` from a source checkout.

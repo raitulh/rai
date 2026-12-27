@@ -12,7 +12,7 @@ const ctypes = {
 };
 const lit = (n, type) =>
   type === 'f32' ? n.toExponential(9) + 'f' : n === -2147483648 ? 'INT32_MIN' : String(n);
-function generateC(p) {
+function generateC(p, { sparse = true } = {}) {
   const code = [
     '/* Rai ' +
       require('../package.json').version +
@@ -320,7 +320,26 @@ function generateC(p) {
           put('#else');
         }
         put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
-        if (optimized && !fp && o.cols >= 4) {
+        // Bound emitted code size. Preserve the original fuel charge and validate
+        // every source lane, even lanes with zero weight. FP32 order is unchanged.
+        const weights =
+          sparse &&
+          !fp &&
+          o.cols <= 32 &&
+          B.count <= 256 &&
+          constants[B.i] === 'i8' &&
+          data.get(B.i);
+        if (weights && weights.filter(Boolean).length * 4 <= weights.length) {
+          put('/* sparse INT8 projection */');
+          for (let j = 0; j < o.cols; j++) {
+            const terms = [];
+            for (let k = 0; k < o.k; k++) {
+              const weight = weights[k * o.cols + j];
+              if (weight) terms.push(lane(A, 'i*' + o.k + '+' + k) + ' * (' + weight + ')');
+            }
+            put(lane(to, 'i*' + o.cols + '+' + j) + ' = ' + (terms.join(' + ') || '0') + ';');
+          }
+        } else if (optimized && !fp && o.cols >= 4) {
           // Contiguous reads from each weight row, independent output columns.
           const y = lane(to, 'i*' + o.cols + '+j');
           // Shapes are nonempty. Seed from row zero to avoid a library memset

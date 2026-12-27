@@ -7,8 +7,7 @@ const fs = require('node:fs'),
 const { execFileSync } = require('node:child_process');
 const api = require('..');
 const { build } = require('../src/native');
-const source = fs.readFileSync(path.join(__dirname, '../examples/bench16.rai'), 'utf8');
-function samples() {
+function samples(source) {
   const vm = api.createMachine(source);
   let seed = 701;
   return Array.from({ length: 512 }, (_, i) => {
@@ -20,22 +19,26 @@ function samples() {
     return '{{' + v.join(',') + '},' + pred.ports.map((p) => p.value).join(',') + '}';
   }).join(',\n');
 }
-function benchmark({ llvm = false, json = false } = {}) {
+function benchmark({ llvm = false, json = false, sparse = false } = {}) {
+  const example = sparse ? 'sparse16' : 'bench16';
+  const source = fs.readFileSync(path.join(__dirname, '../examples', example + '.rai'), 'utf8');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rai-bench-'));
   const cc = process.env.CC || (process.platform === 'win32' ? 'gcc' : 'cc');
   const invoke = (tool, args) =>
     execFileSync(tool, args, { encoding: 'utf8', timeout: 120000, cwd: tmp });
   try {
-    const rows = samples();
+    const rows = samples(source);
     const results = [];
     const cli = process.platform === 'win32' ? '.exe' : '';
     for (const optimize of [false, true]) {
-      const name = optimize ? 'optimized' : 'reference';
-      const p = api.compile(source, { optimize });
+      const name = sparse ? (optimize ? 'sparse' : 'dense') : optimize ? 'optimized' : 'reference';
+      const p = api.compile(source, { optimize: sparse || optimize });
       const unit = path.join(tmp, name + '.o'),
         exe = path.join(tmp, name + cli);
-      build(p, unit, { kind: 'object', llvm });
-      const header = api.emitC(source, { optimize }).split('int32_t rai_tick(')[0];
+      build(p, unit, { kind: 'object', llvm, sparse: optimize });
+      const header = api
+        .emitC(source, { optimize: sparse || optimize })
+        .split('int32_t rai_tick(')[0];
       fs.writeFileSync(
         path.join(tmp, name + '.c'),
         header +
@@ -99,7 +102,7 @@ int main(void) {
     )[0];
     const ratio = results[0].medianNs / results[1].medianNs;
     const report = {
-      example: 'bench16',
+      example,
       backend: llvm ? 'llvm' : 'c99',
       version,
       host: process.platform + '-' + process.arch,
@@ -112,7 +115,7 @@ int main(void) {
     };
     if (json) console.log(JSON.stringify(report));
     else {
-      console.log('bench16 · ' + report.backend + ' · ' + version + ' · ' + report.host);
+      console.log(example + ' · ' + report.backend + ' · ' + version + ' · ' + report.host);
       console.log(
         '512 VM comparisons passed per build. 11 samples of 524,288 calls after warm-up.',
       );
@@ -125,7 +128,11 @@ int main(void) {
             r.scratchBytes +
             ' scratch bytes',
         );
-      console.log('Reference / optimized time = ' + ratio.toFixed(2) + 'x. Host results only.');
+      console.log(
+        (sparse ? 'Dense / sparse time = ' : 'Reference / optimized time = ') +
+          ratio.toFixed(2) +
+          'x. Host results only.',
+      );
     }
     return report;
   } finally {

@@ -1,4 +1,4 @@
-const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.7.0-alpha.1"};
+const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.8.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -1046,6 +1046,7 @@ function compile(src, options = {}) {
             r = alloc(at, promoted(type), v.dim);
           const ports = kind === 'input' ? inputs : states;
           emit(at, kind === 'input' ? 'read' : 'load', r, [], { index: ports.length });
+          if (options.symbols) r.debugName = id;
           ports.push({ name: id, type, dim: v.dim, r, value, line: at.line });
           env.set(id, { r, type, ro: kind === 'input' });
           continue;
@@ -1063,6 +1064,7 @@ function compile(src, options = {}) {
           );
           emit(at, 'load', r, [], { index });
           emit(at, 'load', carry, [], { index: index + 1 });
+          if (options.symbols) r.debugName = id;
           emit(at, 'track', r, [v, carry], { n: n.n });
           outputs.push({ name: id, type: 'i32', dim: v.dim, r });
           env.set(id, { r, ro: true });
@@ -1081,6 +1083,7 @@ function compile(src, options = {}) {
         const type = n.type || v.type;
         if (!ranges.has(type)) fail(at, 'Unknown type ' + type + '.');
         const r = alloc(at, promoted(type), v.dim);
+        if (options.symbols) r.debugName = id;
         assign(at, r, v, type);
         env.set(id, { r, type });
         if (kind === 'output') outputs.push({ name: id, type, dim: v.dim, r });
@@ -1107,6 +1110,7 @@ function compile(src, options = {}) {
         const local = new Map(env);
         if (id) {
           if (exists()) fail(at, 'Choose a new index name.');
+          if (options.symbols) index.debugName = id;
           local.set(id, { r: index, ro: true });
         }
         const start = ops.length,
@@ -1141,7 +1145,7 @@ const ctypes = {
 };
 const lit = (n, type) =>
   type === 'f32' ? n.toExponential(9) + 'f' : n === -2147483648 ? 'INT32_MIN' : String(n);
-function generateC(p) {
+function generateC(p, { sparse = true } = {}) {
   const code = [
     '/* Rai ' +
       require('./package.json').version +
@@ -1449,7 +1453,26 @@ function generateC(p) {
           put('#else');
         }
         put('for (uint32_t i=0; i<' + o.m + 'U; ++i) {');
-        if (optimized && !fp && o.cols >= 4) {
+        // Bound emitted code size. Preserve the original fuel charge and validate
+        // every source lane, even lanes with zero weight. FP32 order is unchanged.
+        const weights =
+          sparse &&
+          !fp &&
+          o.cols <= 32 &&
+          B.count <= 256 &&
+          constants[B.i] === 'i8' &&
+          data.get(B.i);
+        if (weights && weights.filter(Boolean).length * 4 <= weights.length) {
+          put('/* sparse INT8 projection */');
+          for (let j = 0; j < o.cols; j++) {
+            const terms = [];
+            for (let k = 0; k < o.k; k++) {
+              const weight = weights[k * o.cols + j];
+              if (weight) terms.push(lane(A, 'i*' + o.k + '+' + k) + ' * (' + weight + ')');
+            }
+            put(lane(to, 'i*' + o.cols + '+' + j) + ' = ' + (terms.join(' + ') || '0') + ';');
+          }
+        } else if (optimized && !fp && o.cols >= 4) {
           // Contiguous reads from each weight row, independent output columns.
           const y = lane(to, 'i*' + o.cols + '+j');
           // Shapes are nonempty. Seed from row zero to avoid a library memset
@@ -1570,6 +1593,67 @@ int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs 
   return code.join('\n') + '\n';
 }
 module.exports = { cname, ctypes, generateC };
+
+};
+mods["./sdk"] = (module,require)=>{
+'use strict';
+const { generateC } = require('./c99');
+
+// Emit a single translation unit so simple microcontroller projects need no linker setup.
+function sdk(p) {
+  return `#ifndef RAI_DEVICE_H
+#define RAI_DEVICE_H
+${generateC(p)}
+/* Synchronous callbacks return zero for success. Fill every input on success.
+   On a fault the callback owns device-specific recovery. Never retain pointers.
+   Do not call rai_device_poll recursively or from concurrent contexts. */
+typedef struct {
+    void *context;
+    int (*read)(void *, RaiInputs *);
+    int (*write)(void *, const RaiOutputs *);
+    void (*fault)(void *, int32_t);
+} RaiIO;
+typedef struct {
+    RaiState state;
+    uint32_t last;
+    uint32_t missed;
+    uint8_t started;
+} RaiDevice;
+#define RAI_DEVICE_INIT { RAI_DEFAULT_STATE, 0, 0, 0 }
+enum { RAI_EARLY=-1, RAI_BAD_IO=-2, RAI_READ_FAILED=-3, RAI_WRITE_FAILED=-4 };
+static inline int32_t rai_device_poll(RaiDevice *device, const RaiIO *io, uint32_t now) {
+    if (!device || !io || !io->read || !io->write || !io->fault) return RAI_BAD_IO;
+${
+  p.periodUs
+    ? `    uint32_t elapsed = now - device->last;
+    if (device->started && elapsed < RAI_PERIOD_US) return RAI_EARLY;`
+    : ''
+}
+    RaiInputs in = RAI_DEFAULT_INPUTS;
+    RaiState pending = device->state;
+    RaiOutputs out = {0};
+    int32_t status = io->read(io->context, &in) ? RAI_READ_FAILED : 0;
+    if (!status) status = rai_tick(&in, &out, &pending);
+    if (!status && io->write(io->context, &out)) status = RAI_WRITE_FAILED;
+    if (status) {
+        io->fault(io->context, status);
+        return status;
+    }
+    device->state = pending;
+${
+  p.periodUs
+    ? `    device->missed = device->started ? elapsed / RAI_PERIOD_US - 1 : 0;
+    device->last = device->started ? now - elapsed % RAI_PERIOD_US : now;`
+    : `    device->missed = 0;
+    device->last = now;`
+}
+    device->started = 1;
+    return 0;
+}
+#endif
+`;
+}
+module.exports = { sdk };
 
 };
 mods["./sim"] = (module,require)=>{
@@ -2012,6 +2096,7 @@ module.exports = {
   check,
   createMachine,
   emitC,
+  emitSDK: (src, opts) => require('./sdk').sdk(compile(src, opts)),
   run,
   format,
   lex,

@@ -396,6 +396,7 @@ function compile(src, options = {}) {
             r = alloc(at, promoted(type), v.dim);
           const ports = kind === 'input' ? inputs : states;
           emit(at, kind === 'input' ? 'read' : 'load', r, [], { index: ports.length });
+          if (options.symbols) r.debugName = id;
           ports.push({ name: id, type, dim: v.dim, r, value, line: at.line });
           env.set(id, { r, type, ro: kind === 'input' });
           continue;
@@ -413,6 +414,7 @@ function compile(src, options = {}) {
           );
           emit(at, 'load', r, [], { index });
           emit(at, 'load', carry, [], { index: index + 1 });
+          if (options.symbols) r.debugName = id;
           emit(at, 'track', r, [v, carry], { n: n.n });
           outputs.push({ name: id, type: 'i32', dim: v.dim, r });
           env.set(id, { r, ro: true });
@@ -431,6 +433,7 @@ function compile(src, options = {}) {
         const type = n.type || v.type;
         if (!ranges.has(type)) fail(at, 'Unknown type ' + type + '.');
         const r = alloc(at, promoted(type), v.dim);
+        if (options.symbols) r.debugName = id;
         assign(at, r, v, type);
         env.set(id, { r, type });
         if (kind === 'output') outputs.push({ name: id, type, dim: v.dim, r });
@@ -457,6 +460,7 @@ function compile(src, options = {}) {
         const local = new Map(env);
         if (id) {
           if (exists()) fail(at, 'Choose a new index name.');
+          if (options.symbols) index.debugName = id;
           local.set(id, { r: index, ro: true });
         }
         const start = ops.length,

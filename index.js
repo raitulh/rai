@@ -44,6 +44,7 @@ module.exports = {
   check,
   createMachine,
   emitC,
+  emitSDK: (src, opts) => require('./src/sdk').sdk(compile(src, opts)),
   run,
   format,
   lex,

@@ -1,4 +1,6 @@
-/* Rai 0.7.0-alpha.1. Q16.16 fields use signed raw integer storage. */
+#ifndef RAI_DEVICE_H
+#define RAI_DEVICE_H
+/* Rai 0.8.0-alpha.1. Q16.16 fields use signed raw integer storage. */
 #define RAI_SCRATCH_BYTES 24UL
 #include <stdint.h>
 #include <float.h>
@@ -163,3 +165,42 @@ int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs 
     clock->started = 1;
     return 0;
 }
+
+/* Synchronous callbacks return zero for success. Fill every input on success.
+   On a fault the callback owns device-specific recovery. Never retain pointers.
+   Do not call rai_device_poll recursively or from concurrent contexts. */
+typedef struct {
+    void *context;
+    int (*read)(void *, RaiInputs *);
+    int (*write)(void *, const RaiOutputs *);
+    void (*fault)(void *, int32_t);
+} RaiIO;
+typedef struct {
+    RaiState state;
+    uint32_t last;
+    uint32_t missed;
+    uint8_t started;
+} RaiDevice;
+#define RAI_DEVICE_INIT { RAI_DEFAULT_STATE, 0, 0, 0 }
+enum { RAI_EARLY=-1, RAI_BAD_IO=-2, RAI_READ_FAILED=-3, RAI_WRITE_FAILED=-4 };
+static inline int32_t rai_device_poll(RaiDevice *device, const RaiIO *io, uint32_t now) {
+    if (!device || !io || !io->read || !io->write || !io->fault) return RAI_BAD_IO;
+    uint32_t elapsed = now - device->last;
+    if (device->started && elapsed < RAI_PERIOD_US) return RAI_EARLY;
+    RaiInputs in = RAI_DEFAULT_INPUTS;
+    RaiState pending = device->state;
+    RaiOutputs out = {0};
+    int32_t status = io->read(io->context, &in) ? RAI_READ_FAILED : 0;
+    if (!status) status = rai_tick(&in, &out, &pending);
+    if (!status && io->write(io->context, &out)) status = RAI_WRITE_FAILED;
+    if (status) {
+        io->fault(io->context, status);
+        return status;
+    }
+    device->state = pending;
+    device->missed = device->started ? elapsed / RAI_PERIOD_US - 1 : 0;
+    device->last = device->started ? now - elapsed % RAI_PERIOD_US : now;
+    device->started = 1;
+    return 0;
+}
+#endif

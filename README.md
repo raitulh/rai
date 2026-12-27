@@ -1,4 +1,4 @@
-# Rai · 0.7 alpha
+# Rai · 0.8 alpha
 
 **Run a small neural network on a sensor stream.** Rai is an experimental language for embedded logic and integer or floating-point inference. Convert a supported ONNX model, explore the scores locally and compile the same program to C99.
 
@@ -8,13 +8,25 @@ scores = dense([x, 0.5], [[1.0, -1.0], [0.25, 1.0]], [0.0, 0.1])
 output prediction = argmax(softmax(scores))
 ~~~
 
-[Packages and editors](docs/phase-8.md) · [VS Code extension](downloads/rai-language-0.7.0.vsix) · [Native benchmark](docs/phase-7.md) · [Serial inference](boards/README.md#serial-inference) · [AI guide](docs/phase-6.md) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md) · [Validation](docs/validation.md) · [Modules and native builds](docs/phase-5.md)
+[Native streams, debugger and SDK](docs/phase-9.md) · [Packages and editors](docs/phase-8.md) · [VS Code extension](downloads/rai-language-0.8.0.vsix) · [Native benchmark](docs/phase-7.md) · [Serial inference](boards/README.md#serial-inference) · [AI guide](docs/phase-6.md) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md) · [Validation](docs/validation.md) · [Modules and native builds](docs/phase-5.md)
 
 ## Your first minute
 
 Open **Rai-Playground.html** from the extracted folder. **Try AI** loads our converted ONNX model. Select **Right** and watch the class index switch to 2. Drag the left slider up to 1.0 and see the prediction change. Choose **বাংলা** to explore it in Bangla.
 
-The [public 0.3 playground](https://raitulh.github.io/rai/) remains on the main branch. Use the bundled HTML for the 0.7 preview.
+The [public 0.3 playground](https://raitulh.github.io/rai/) remains on the main branch. Use the bundled HTML for the 0.8 preview.
+
+## Follow a rover decision
+
+From the extracted folder with Node.js 20+, run this command.
+
+~~~sh
+node rai.js debug examples/rover.rai distance=420 valid=1 --strict --break 11 --interactive
+~~~
+
+Enter `print pwm` to see 135. Use `back` to see where that value came from and `quit` to exit. Set valid=0 and try again. A failed sensor changes the command to zero.
+
+With a C99 compiler, `node rai.js build examples/rover.rai --stream -o rover` produces a native program that accepts a new reading on each line. The [step-by-step guide](docs/phase-9.md) includes PowerShell examples, a device interface for two board families and a benchmark for sparse INT8 weights.
 
 ## See what fits in 128 bytes
 
@@ -110,7 +122,7 @@ scores = relu(matmul(weights, sensors))
 output direction = argmax(scores)
 ~~~
 
-[Explore 116 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
+[Explore 117 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
 
 ## How it works
 
@@ -125,6 +137,6 @@ The tokenizer normalizes names, then the parser builds a syntax tree. The compil
 | [Validation](docs/validation.md) | Test coverage, benchmark method and limits |
 | [Contributing](CONTRIBUTING.md) | Report a bug, improve a lesson or add a test |
 
-**0.7.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
+**0.8.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
 
 [Apache-2.0](LICENSE) · [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Open an issue](https://github.com/raitulh/rai/issues)

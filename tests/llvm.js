@@ -12,6 +12,12 @@ const exec = (tool, args) =>
 const cli = (...args) => exec(process.execPath, ['rai.js', ...args]);
 try {
   const base = 'examples/rover.rai';
+  const stream = file(process.platform === 'win32' ? 'stream.exe' : 'stream');
+  cli('build', 'examples/track.rai', '-o', stream, '--llvm', '--stream');
+  assert.equal(
+    execFileSync(stream, [], { encoding: 'utf8', input: '80\n80\n80\n0' }).replaceAll('\r', ''),
+    '20\n35\n46\n34\n',
+  );
   cli('llvm', base, '-o', file('kernel.ll'));
   const ir = fs.readFileSync(file('kernel.ll'), 'utf8');
   assert.match(ir, /define [^\n]*@rai_tick\(/);

@@ -202,7 +202,9 @@ assert.equal(
   34,
 );
 assert.equal(cli(['fmt', '-'], 0, 'x=2\nprint x+3'), 'x = 2\nprint x + 3\n');
-assert.equal(rai.emitC(read('robot')), fs.readFileSync('boards/src/robot.h', 'utf8'));
+const deviceHeader = fs.readFileSync('boards/src/robot.h', 'utf8');
+assert.equal(rai.emitSDK(read('robot')), deviceHeader);
+assert.ok(deviceHeader.includes(rai.emitC(read('robot'))));
 console.log(
   'OK | ' +
     examples.length +

@@ -42,7 +42,7 @@ function host(p) {
     'return 0;}',
   ].join('\n');
 }
-function build(p, dest, { kind = 'build', llvm = false } = {}) {
+function build(p, dest, { kind = 'build', llvm = false, stream = false, sparse = true } = {}) {
   if (!['build', 'object', 'llvm'].includes(kind)) throw Error('Invalid artifact type.');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rai-'));
   const clang = process.env.RAI_CLANG || 'clang';
@@ -73,7 +73,10 @@ function build(p, dest, { kind = 'build', llvm = false } = {}) {
       tmp,
       exec ? (process.platform === 'win32' ? 'rai.exe' : 'rai') : 'kernel.o',
     );
-    fs.writeFileSync(source, exec ? host(p) : generateC(p));
+    fs.writeFileSync(
+      source,
+      stream ? require('./stream').streamHost(p) : exec ? host(p) : generateC(p, { sparse }),
+    );
     const flags = ['-std=c99', '-ffp-contract=off', '-O2', '-g0'];
     if (useLLVM) {
       invoke([...flags, '-S', '-emit-llvm', source, '-o', ir]);
@@ -89,7 +92,7 @@ function build(p, dest, { kind = 'build', llvm = false } = {}) {
         ...(useLLVM ? ['-O2'] : flags),
         ...(exec ? [] : ['-c']),
         useLLVM ? ir : source,
-        ...(exec && p.ops.some((o) => o.op === 'softmax') ? ['-lm'] : []),
+        ...(exec && (stream || p.ops.some((o) => o.op === 'softmax')) ? ['-lm'] : []),
         '-o',
         out,
       ]);

@@ -2,6 +2,8 @@
 
 Two PlatformIO environments exercise the same generated C99 kernel using the Arduino framework. The sketch cycles six synthetic sensor records every 10 ms and sends simulated PWM to serial. It writes no motor control pins. The input list and the C presenter are in [src/main.cpp](src/main.cpp). The [controller](../examples/robot.rai) is the source for [robot.h](src/robot.h).
 
+The robot sketch uses the [generated device adapter](../docs/phase-9.md#connect-a-device) with synchronous read, publish and fault callbacks. Its synthetic sample index advances only after a successful tick. Rebuild the header with `node tools/build.js` after modifying the controller.
+
 From the repository root with Node and PlatformIO Core installed, run the following commands.
 
 ~~~sh

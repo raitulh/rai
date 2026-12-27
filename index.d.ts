@@ -63,6 +63,7 @@ export class RaiError extends Error {
 export function run(source: string, inputs?: Values, options?: Options): Result;
 export function check(source: string, options?: Options): Info;
 export function createMachine(source: string, options?: Options): Machine;
+export function emitSDK(source: string, options?: Options): string;
 export function emitC(source: string, options?: Options): string;
 export function format(source: string): string;
 export function lex(source: string): unknown[];

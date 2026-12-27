@@ -12,6 +12,7 @@ const pinned = [
   'ai-bn',
   'imported',
   'bench16',
+  'sparse16',
   'low-precision',
   'dense-int8',
   'rover',
@@ -44,6 +45,7 @@ const lib = [
   'src/math',
   'src/compiler',
   'src/c99',
+  'src/sdk',
   'src/sim',
   'src/inference',
   'index',
@@ -82,7 +84,7 @@ if (!html.includes('const Rai=') || !html.includes('const examples='))
 fs.writeFileSync('Rai-Playground.html', html);
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
-fs.writeFileSync('boards/src/robot.h', rai.emitC(examples.robot));
+fs.writeFileSync('boards/src/robot.h', rai.emitSDK(examples.robot));
 console.log(entries.length + ' examples, standalone HTML and robot.h built');
 fs.writeFileSync('editors/vscode/engine.js', wrap + '\nmodule.exports=Rai;\n');
 fs.writeFileSync('docs/index.html', html);

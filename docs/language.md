@@ -1,4 +1,4 @@
-# Rai 0.7 alpha · Language reference
+# Rai 0.8 alpha · Language reference
 
 [Native tensor storage and benchmarks](phase-7.md) · [Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
 

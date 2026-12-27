@@ -14,6 +14,8 @@ const json = flag('--json'),
   strict = flag('--strict'),
   bn = flag('--bn'),
   optimize = !flag('--no-opt'),
+  stream = flag('--stream'),
+  sparse = flag('--sparse'),
   llvm = flag('--llvm');
 let workspace;
 let src = '',
@@ -57,6 +59,8 @@ function main() {
   }
   if (args[0]?.endsWith('.rai')) args.unshift('run');
   let [cmd, file, ...rest] = args;
+  if (stream && cmd !== 'build') usage('Use --stream with build.');
+  if (sparse && cmd !== 'bench') usage('Use --sparse with bench.');
   if (!cmd || ['--help', '-h'].includes(cmd))
     return console.log(
       'Rai ' +
@@ -84,18 +88,21 @@ rai lsp [--stdio]                Start the language server
 rai add helper.rai               Copy a local library into ./modules
 rai llvm FILE -o NEW.ll          Emit LLVM IR via C99 and Clang
 rai object FILE -o NEW.o [--llvm]  Build a linkable kernel
-rai build FILE -o NEW [--llvm]   Build an executable
+rai build FILE -o NEW [--llvm] [--stream]   Build a native executable or CSV stream processor
+rai sdk FILE [NEW.h]             Emit a C99 device adapter
+rai debug FILE [key=value ...] [--break LINE] [--interactive]
+rai debug FILE --frames FILE.json [--break LINE] [--json]
 --scratch BYTES                  Limit C register array bytes
 --no-opt                         Use the reference native tensor lowering
-rai bench [--llvm] [--json]      Compare native INT8 builds on this CPU
+rai bench [--llvm] [--json] [--sparse]      Compare native INT8 builds on this CPU
 rai doctor                       Check the environment
 Use - for stdin. Input overrides use base units.`,
     );
   if (['--version', '-v'].includes(cmd)) return console.log(rai.version);
   if (cmd === 'bench') {
     if (args.length !== 1 || !optimize || maxScratchBytes !== undefined || strict || bn)
-      usage('Use rai bench [--llvm] [--json].');
-    return require('./tools/native-bench').benchmark({ llvm, json });
+      usage('Use rai bench [--llvm] [--json] [--sparse].');
+    return require('./tools/native-bench').benchmark({ llvm, json, sparse });
   }
   if (cmd === 'doctor') {
     const cc = require('child_process').spawnSync(
@@ -188,6 +195,8 @@ Use - for stdin. Input overrides use base units.`,
       'ir',
       'c',
       'build',
+      'sdk',
+      'debug',
     ].includes(cmd)
   )
     usage('Choose a command and source. Try rai --help.');
@@ -203,9 +212,16 @@ Use - for stdin. Input overrides use base units.`,
   phase = 'io';
   src = read(file);
   phase = 'compile';
-  if (cmd === 'fmt' || cmd === 'c') {
+  if (cmd === 'fmt' || cmd === 'c' || cmd === 'sdk') {
     if (rest.length > 1) usage('Use one output path.');
-    return write(rest[0], cmd === 'fmt' ? rai.format(src) : rai.emitC(src, options));
+    return write(
+      rest[0],
+      cmd === 'fmt'
+        ? rai.format(src)
+        : cmd === 'sdk'
+          ? rai.emitSDK(src, options)
+          : rai.emitC(src, options),
+    );
   }
   const info = rai.check(src, options);
   if (!json)
@@ -230,7 +246,11 @@ Use - for stdin. Input overrides use base units.`,
   if (['build', 'llvm', 'object'].includes(cmd)) {
     if (rest[0] !== '-o' || rest.length !== 2) usage('Use ' + cmd + ' FILE -o NEW.');
     phase = 'build';
-    return require('./src/native').build(rai.compile(src, options), rest[1], { kind: cmd, llvm });
+    return require('./src/native').build(rai.compile(src, options), rest[1], {
+      kind: cmd,
+      llvm,
+      stream,
+    });
   }
   if (cmd === 'wgsl') {
     const k = rest[2] ?? '0';
@@ -243,6 +263,22 @@ Use - for stdin. Input overrides use base units.`,
   const wrt = cmd === 'grad' ? rest.shift() : null;
   if (cmd === 'grad' && (!wrt || rest[0] === '--frames'))
     usage('Choose a single FP32 input name and one frame.');
+  let debugLine,
+    interactive = false;
+  if (cmd === 'debug') {
+    const bp = rest.indexOf('--break');
+    if (bp >= 0) {
+      if (!/^[1-9]\d*$/.test(rest[bp + 1])) usage('Use --break LINE.');
+      debugLine = Number(rest[bp + 1]);
+      rest.splice(bp, 2);
+    }
+    const index = rest.indexOf('--interactive');
+    if (index >= 0) {
+      if (json || file === '-') usage('Interactive debugging needs a source path and text output.');
+      interactive = true;
+      rest.splice(index, 1);
+    }
+  }
   let frames;
   const sequence = cmd === 'demo' || rest[0] === '--frames';
   if (cmd === 'demo') {
@@ -281,6 +317,15 @@ Use - for stdin. Input overrides use base units.`,
             .map(([name, v]) => 'd(' + name + ')/d(' + wrt + ') = ' + v)
             .join('\n'),
     );
+  }
+  if (cmd === 'debug') {
+    phase = 'debug';
+    const p = rai.compile(src, { ...options, symbols: true });
+    return require('./src/debug').debug(p, src, frames, options, {
+      line: debugLine,
+      interactive,
+      json,
+    });
   }
   const m = rai.createMachine(src, options);
   let total = 0,

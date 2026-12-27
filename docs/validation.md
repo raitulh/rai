@@ -4,15 +4,21 @@ The preview is intended for learning and bench experimentation. No board, physic
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | 116 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |
+| `npm test` | 117 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |
 | `npm run test:c` | GCC-compatible C99 builds of every example, named outputs compared with the simulator at defaults, two exhaustive finite input sweeps and additional edge cases |
 | `npm run test:package` | Fresh offline npm install, CLI and module invocation and editor bytes |
-| `python tests/cross.py` | Thirteen kernels on six compilation targets, plus linked CPU replay of six kernels on three targets |
+| `python tests/cross.py` | Fourteen kernels on six compilation targets, plus linked CPU replay of seven kernels on three targets |
 | `node tools/bench.js` | Synthetic three-class INT8 inference microbenchmark with a separate reference calculation |
 
 The first full sweep covers all 65,536 possible distances times 256 gain values for `motor.rai`. The second covers all 256³ signed INT8 input triples with fixed weights [2, −3, 4] and bias 3 for `neuron.rai`. Those 33,554,432 comparisons cover two functions. They do not prove compiler correctness. GCC undefined-behavior instrumentation is enabled for Linux native tests unless explicitly disabled.
 
-Cross compilation uses Zig 0.14.1 as a C driver. The test compiles object files for Cortex-M4 Thumb, RV32IM, Wasm32, Linux x86-64, Windows x86-64 GNU and macOS AArch64. Unicorn executes the ARM and RISC-V kernels. Node executes WebAssembly. Each execution target compares 64 filter samples, 60 robot records, 60 modular rover records, 64 classifier inputs and 64 fixed-point values and 256 bench16 peak scores to reference results. The other targets have compile-only coverage. See [cross.py](../tests/cross.py).
+Cross compilation uses Zig 0.14.1 as a C driver. The test compiles object files for Cortex-M4 Thumb, RV32IM, Wasm32, Linux x86-64, Windows x86-64 GNU and macOS AArch64. Unicorn executes the ARM and RISC-V kernels. Node executes WebAssembly. Each execution target compares 64 filter samples, 60 robot records, 60 modular rover records, 64 classifier inputs and 64 fixed-point values and 256 peak scores each for bench16 and sparse16 to reference results. The other targets have compile-only coverage. See [cross.py](../tests/cross.py).
+
+## Phase 9 checks
+
+`node tests/phase9.js` covers the replay cursor, English and Bangla breakpoints, fault reporting and trace bounds. `node tests/phase9.js --native` builds streams with malformed and valid inputs, checks sparse arithmetic against 512 independently computed projections, and exercises the device adapter under C99 and C++11. The adapter tests include clock wrap, early polls, missed deadlines and read, kernel and write failures. The LLVM suite also runs a stateful stream.
+
+See [the streaming guide and benchmark method](phase-9.md) and [raw sparse benchmark samples](sparse16.json). The four PlatformIO builds target two board definitions. Their serial checks use emulation and synthetic clocks.
 
 ## Phase 8 checks
 

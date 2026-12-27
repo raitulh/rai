@@ -75,6 +75,12 @@ rai c FILE [NEW.c]               Emit C99
 rai grad FILE INPUT [key=value ...]    FP32 output derivatives
 rai wgsl FILE -o NEW.wgsl [INDEX]      Export a matrix kernel, starting at 0
 rai import MODEL.onnx -o NEW.rai   Convert a supported ONNX graph
+rai init [NAME]                  Create a package manifest and lock
+rai install [FILES...|@rai/drive]  Add dependencies or restore from the lock
+rai list | verify                Inspect or check locked packages
+rai update FILE.rai [...]        Replace specific pinned sources
+rai remove NAME [...]            Remove managed modules
+rai lsp [--stdio]                Start the language server
 rai add helper.rai               Copy a local library into ./modules
 rai llvm FILE -o NEW.ll          Emit LLVM IR via C99 and Clang
 rai object FILE -o NEW.o [--llvm]  Build a linkable kernel
@@ -146,6 +152,19 @@ Use - for stdin. Input overrides use base units.`,
             ' scores into ' +
             rest[1],
     );
+  }
+  if (['init', 'install', 'update', 'list', 'verify', 'remove'].includes(cmd)) {
+    phase = 'packages';
+    return require('./src/packages').packages(cmd, args.slice(1), json);
+  }
+  if (cmd === 'lsp') {
+    if (
+      process.argv.length > 4 ||
+      (process.argv.length === 4 && process.argv[3] !== '--stdio') ||
+      process.argv[2] !== 'lsp'
+    )
+      usage('Use rai lsp --stdio.');
+    return require('./src/lsp').start();
   }
   if (cmd === 'add') {
     if (!file || rest.length) usage('Use rai add FILE.rai in the project directory.');

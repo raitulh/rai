@@ -1,3 +1,10 @@
+# Rai 0.7.0-alpha.1
+
+- Install and smoke-test the CLI with `npm run setup` from a source checkout.
+- [Lock and restore packages offline](docs/phase-8.md) with bundled drive and limits modules or local source files.
+- Connect an editor with `rai lsp --stdio`. English and Bangla documents share diagnostics, navigation, symbols, formatting and completions.
+- [Install the VSIX](editors/vscode/README.md) to simulate one tick or inspect generated C99 directly from an unsaved buffer.
+
 # Rai 0.6.0-alpha.1
 
 - [Native tensor optimization](docs/phase-7.md) reads immutable tables directly and validates INT8 operands before the inner products. Use --no-opt to compare generated code.

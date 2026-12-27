@@ -1,7 +1,7 @@
 {
   "name": "rai-language",
   "displayName": "Rai Language",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "raitulh",
   "license": "Apache-2.0",
   "engines": {
@@ -41,6 +41,42 @@
         "language": "rai",
         "path": "./snippets.json"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "rai.simulate",
+        "category": "Rai",
+        "title": "Simulate One Tick",
+        "enablement": "editorLangId == rai",
+        "icon": "$(play)"
+      },
+      {
+        "command": "rai.showC",
+        "category": "Rai",
+        "title": "View Generated C99",
+        "enablement": "editorLangId == rai"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "rai.simulate",
+          "when": "editorLangId == rai",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "description": "Edit, inspect and simulate Rai programs for embedded sensors and AI in English or Bangla.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/raitulh/rai.git",
+    "directory": "editors/vscode"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Only open documents and built-ins can supply modules until the workspace is trusted."
+    }
   }
 }

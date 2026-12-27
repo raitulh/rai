@@ -27,6 +27,15 @@ try {
     fs.readFileSync(path.join(dir, 'Rai-Playground.html'), 'utf8'),
     fs.readFileSync('Rai-Playground.html', 'utf8'),
   );
+  const run = (...args) =>
+    execFileSync(process.execPath, [path.join(dir, 'rai.js'), ...args], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+  run('init', 'motor-test');
+  run('install', '@rai/drive');
+  assert.ok(JSON.parse(run('verify', '--json')).packages.every((x) => x.status === 'ok'));
+  assert.ok(fs.existsSync(path.join(dir, 'editors/vscode/service.js')));
   console.log('OK | installed local tarball, module, CLI, offline HTML');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

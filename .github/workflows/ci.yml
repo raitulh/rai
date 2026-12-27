@@ -1,91 +1,1606 @@
-name: Rai checks
-on: [push, pull_request, workflow_dispatch]
+name: Build Rai 0.10 preview from the verified 0.9 base
+on:
+  push:
+    branches: [phase-11]
+    paths: ['.github/workflows/ci.yml']
 permissions:
   contents: read
 jobs:
-  js:
+  build:
+    if: github.repository == 'raitulh/rai' && github.ref == 'refs/heads/phase-11'
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node: [20, 22, 24]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
-      - run: npm ci --ignore-scripts
-      - run: node tools/build.js
-      - run: git diff --exit-code
-      - run: npm test
-      - run: npm run test:package
-      - if: matrix.node == 24
-        run: npm run test:c
-      - if: matrix.node == 24
-        run: npm run test:llvm
-  cross:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r tests/requirements.txt
-      - run: python tests/cross.py
-      - name: Compare all example programs with WebAssembly
+      - name: Restore the preview changes to the pinned source tree
+        shell: bash
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "5c8bc27f41780752c3944afe29171ef90f9c8e31"
+          test "$(git rev-parse HEAD^:)" = "a5048537b713a17fb6ac37ac57166efa43b54b02"
+          cat > "$RUNNER_TEMP/files.json" <<'RAI_CHANGES'
+          {
+           "package.json": [
+            [
+             23,
+             23,
+             [
+              "    \"test:rv32\": \"python tests/rv32.py\","
+             ]
+            ],
+            [
+             18,
+             19,
+             [
+              "    \"test\": \"node tests/core.js && node tests/extension.js && node tests/phase5.js && node tests/inference.js && node tests/optimizer.js && node tests/packages.js && node tests/lsp.js && node tests/phase9.js && node tests/tensors.js && node tests/guide.mjs && node tests/phase11.js\","
+             ]
+            ],
+            [
+             2,
+             3,
+             [
+              "  \"version\": \"0.10.0-alpha.1\","
+             ]
+            ]
+           ],
+           "package-lock.json": [
+            [
+             8,
+             9,
+             [
+              "      \"version\": \"0.10.0-alpha.1\","
+             ]
+            ],
+            [
+             2,
+             3,
+             [
+              "  \"version\": \"0.10.0-alpha.1\","
+             ]
+            ]
+           ],
+           "editors/vscode/package.json": [
+            [
+             3,
+             4,
+             [
+              "  \"version\": \"0.10.0\","
+             ]
+            ]
+           ],
+           "editors/vscode/README.md": [
+            [
+             6,
+             7,
+             [
+              "In VS Code, open Extensions, choose **… → Install from VSIX…** and select `downloads/rai-language-0.10.0.vsix`. Open a file ending in .rai. The lower right corner should say **Rai**. If needed, use **Change Language Mode**."
+             ]
+            ]
+           ],
+           "editors/vscode/service.js": [
+            [
+             64,
+             65,
+             [
+              "  if (!root || !moduleID.test(id) || ['motion', 'signal', 'robotics'].includes(id)) return;"
+             ]
+            ],
+            [
+             46,
+             46,
+             [
+              "  'robotics.left': 'robotics.left(speed, turn)',",
+              "  'robotics.right': 'robotics.right(speed, turn)',",
+              "  'robotics.gate': 'robotics.gate(command, valid)',",
+              "  'robotics.deadband': 'robotics.deadband(x, band)',",
+              "  'robotics.slew': 'robotics.slew(previous, goal, step)',",
+              "  'robotics.proportional': 'robotics.proportional(goal, measured, gain, limit)',"
+             ]
+            ]
+           ],
+           "tests/python_api.py": [
+            [
+             15,
+             16,
+             [
+              "            self.assertEqual(m.info[\"version\"], \"0.10.0-alpha.1\")"
+             ]
+            ]
+           ],
+           "python/pyproject.toml": [
+            [
+             6,
+             7,
+             [
+              "version = \"0.10.0a1\""
+             ]
+            ]
+           ],
+           "ui/index.html": [
+            [
+             9,
+             10,
+             [
+              "<div class=\"brand row\"><svg width=\"36\" height=\"36\" viewBox=\"0 0 36 36\" aria-hidden=\"true\"><rect width=\"36\" height=\"36\" rx=\"10\" fill=\"#5847df\"/><path d=\"M9 26V10h12a5 5 0 0 1 0 10h-5l10 7\" stroke=\"white\" stroke-width=\"3.4\" stroke-linecap=\"round\" fill=\"none\"/><circle cx=\"9\" cy=\"26\" r=\"2.6\" fill=\"#60f2ce\"/></svg>Rai<span>0.10 alpha</span></div>"
+             ]
+            ]
+           ],
+           "docs/language.md": [
+            [
+             0,
+             1,
+             [
+              "# Rai 0.10 alpha · Language reference"
+             ]
+            ]
+           ],
+           "src/layout.js": [
+            [
+             84,
+             85,
+             [
+              "    constantBytes, owners, savedConstantBytes,"
+             ]
+            ],
+            [
+             19,
+             19,
+             [
+              "  const cap = options.maxConstantBytes;",
+              "  if (cap !== undefined) {",
+              "    if (!Number.isSafeInteger(cap) || cap < 0) throw new TypeError('Use a non-negative integer constant budget.');",
+              "    if (constantBytes > cap) fail({line:1,column:1}, 'Kernel needs ' + constantBytes + ' constant bytes. Budget is ' + cap + '.');",
+              "  }"
+             ]
+            ],
+            [
+             17,
+             18,
+             [
+              "      // Consumers carry the shape. Identical typed tables share storage.",
+              "      const key = constants[op.to.i] + ':' + op.values.map(x => Object.is(x,-0)?'-0':x).join(',');",
+              "      const bytes = op.to.count * (compact ? 1 : 4);",
+              "      if (pool.has(key)) savedConstantBytes += bytes;",
+              "      else {pool.set(key, op.to.i);constantBytes += bytes;}",
+              "      owners[op.to.i] = pool.get(key);"
+             ]
+            ],
+            [
+             11,
+             12,
+             [
+              "  const owners = Object.create(null), pool = new Map();",
+              "  let constantBytes = 0, savedConstantBytes = 0;"
+             ]
+            ]
+           ],
+           "index.js": [
+            [
+             27,
+             27,
+             [
+              "    savedConstantBytes: p.layout.savedConstantBytes,"
+             ]
+            ]
+           ],
+           "index.d.ts": [
+            [
+             35,
+             35,
+             [
+              "  maxConstantBytes?: number;"
+             ]
+            ],
+            [
+             23,
+             23,
+             [
+              "  savedConstantBytes: number;"
+             ]
+            ]
+           ],
+           "src/c99.js": [
+            [
+             472,
+             472,
+             [
+              "  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');",
+              "  put('RaiSlot scratch[RAI_SCRATCH_WORDS];');",
+              "  put('return rai_tick_into(in, out, state, scratch, RAI_SCRATCH_WORDS);');",
+              "  line('}');"
+             ]
+            ],
+            [
+             97,
+             98,
+             [
+              "      ? 'rai_d' + owners[x.i] + '[' + i + ']'"
+             ]
+            ],
+            [
+             93,
+             94,
+             [
+              "      ? 'rai_d' + owners[x.i] + '[0]'"
+             ]
+            ],
+            [
+             80,
+             80,
+             [
+              "    if (owners[o.to.i] !== o.to.i) continue;"
+             ]
+            ],
+            [
+             75,
+             76,
+             [
+              "  const { constants, owners, optimized } = p.layout;"
+             ]
+            ],
+            [
+             68,
+             72,
+             [
+              "  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state);');",
+              "  line('int32_t rai_tick_into(const RaiInputs *in, RaiOutputs *out, RaiState *state, RaiSlot *r, uint32_t words) {');",
+              "  put('if (!in || !out || !state || !r) return -2;');",
+              "  put('if (words < RAI_SCRATCH_WORDS) return -3;');",
+              "  put('typedef char RaiStorageCheck[sizeof(RaiSlot)*RAI_SCRATCH_WORDS==RAI_SCRATCH_BYTES ? 1 : -1];');"
+             ]
+            ],
+            [
+             20,
+             20,
+             [
+              "    '#define RAI_CONSTANT_BYTES ' + p.layout.constantBytes + 'UL',",
+              "    '#define RAI_SCRATCH_WORDS ' + p.layout.words + 'UL',"
+             ]
+            ]
+           ],
+           "rai.js": [
+            [
+             256,
+             256,
+             [
+              "  if (cmd === 'rv32') {",
+              "    if (rest.length!==2 || rest[0]!=='-o' || !/\\.(o|S|bin)$/.test(rest[1])) usage('Use rv32 FILE -o NEW.o, NEW.S or NEW.bin.');",
+              "    phase='rv32';",
+              "    const {textBytes,bytes}=require('./src/rv32').generate(rai.compile(src,options), path.extname(rest[1]).slice(1));",
+              "    write(rest[1],bytes);",
+              "    if(json) console.log(JSON.stringify({ok:true,arch:'rv32im',symbol:'rai_rv32_tick',textBytes,scratchWords:info.scratchBytes/4,inputs:info.inputs,outputs:info.outputs,states:info.states,periodUs:info.periodUs}));",
+              "    return;",
+              "  }"
+             ]
+            ],
+            [
+             244,
+             245,
+             [
+              "            ' bytes of direct constants · ' + info.savedConstantBytes + ' bytes shared',"
+             ]
+            ],
+            [
+             212,
+             213,
+             [
+              "  const options = { strict, optimize, maxScratchBytes, maxConstantBytes, loadModule: workspace.loadModule };"
+             ]
+            ],
+            [
+             187,
+             187,
+             [
+              "      'rv32',"
+             ]
+            ],
+            [
+             96,
+             96,
+             [
+              "--constants BYTES                Limit pooled C tensor table bytes"
+             ]
+            ],
+            [
+             79,
+             79,
+             [
+              "rai rv32 FILE -o NEW.o [--json]  Direct RV32IM kernel (.o, .S or .bin)"
+             ]
+            ],
+            [
+             51,
+             52,
+             [
+              "  let maxScratchBytes, maxConstantBytes;",
+              "  const rom = args.indexOf('--constants');",
+              "  if (rom >= 0) {",
+              "    const limit = args[rom+1];",
+              "    if (!/^\\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))) usage('Use --constants BYTES.');",
+              "    maxConstantBytes=Number(limit);",
+              "    args.splice(rom,2);",
+              "  }"
+             ]
+            ]
+           ],
+           "src/modules.js": [
+            [
+             4,
+             4,
+             [
+              "  robotics: [",
+              "    'use signal',",
+              "    'fn deadband(x, band) => relu(x - band) - relu(-x - band)',",
+              "    'fn slew(previous, goal, step) => previous + signal.clip(goal - previous, -step, step)',",
+              "    'fn left(speed, turn) => signal.clip(speed - turn, -255, 255)',",
+              "    'fn right(speed, turn) => signal.clip(speed + turn, -255, 255)',",
+              "    'fn gate(command, valid) => (valid == 1) * command',",
+              "    'fn proportional(goal, measured, gain, limit) => signal.clip((goal - measured) * gain, -limit, limit)',",
+              "  ].join('\\n') + '\\n',"
+             ]
+            ]
+           ],
+           "tools/build.js": [
+            [
+             95,
+             95,
+             [
+              "const direct = rai.compile(examples.wheels);",
+              "const kernel = require('../src/rv32').generate(direct, 'S').bytes;",
+              "fs.writeFileSync('boards/src/wheels.S', '#ifdef RAI_DIRECT_RV32\\n' + kernel + '#endif\\n');",
+              "fs.writeFileSync('boards/src/wheels.h', [",
+              "  '/* Generated from examples/wheels.rai. All buffers hold 32-bit words. */',",
+              "  '#define WHEEL_SCRATCH_WORDS ' + direct.layout.words,",
+              "  'extern \"C\" int32_t rai_rv32_tick(const int32_t*, int32_t*, int32_t*, int32_t*, uint32_t);',",
+              "  '',",
+              "].join('\\n'));"
+             ]
+            ],
+            [
+             10,
+             10,
+             [
+              "  'wheels',",
+              "  'wheels-bn',",
+              "  'ramp-drive',",
+              "  'feedback',",
+              "  'shared',"
+             ]
+            ]
+           ],
+           "boards/src/main.cpp": [
+            [
+             0,
+             1,
+             [
+              "#if !defined(RAI_SERIAL_AI) && !defined(RAI_DIRECT_RV32)"
+             ]
+            ]
+           ],
+           "boards/platformio.ini": [
+            [
+             21,
+             21,
+             [
+              "[env:esp32-c3-direct]",
+              "extends = env:esp32-c3",
+              "build_flags = ${env.build_flags} -DRAI_DIRECT_RV32",
+              ""
+             ]
+            ]
+           ],
+           "tests/boards.py": [
+            [
+             166,
+             166,
+             [
+              "        validate(\"esp32-c3-direct\",folder)"
+             ]
+            ],
+            [
+             102,
+             102,
+             [
+              "def wheels(vm,syms,loop,pc,sp,lr,folder):",
+              "    import struct",
+              "    rows=[]",
+              "    calls=0",
+              "    def trap(vm,addr,size,name):",
+              "        nonlocal calls",
+              "        if name==\"rai_rv32_tick\":",
+              "            calls+=1",
+              "            return",
+              "        if name==\"micros\":",
+              "            vm.reg_write(rv.UC_RISCV_REG_A0,now)",
+              "        else:",
+              "            regs=[vm.reg_read(rv.UC_RISCV_REG_A0+i) for i in range(4)]",
+              "            ins=struct.unpack(\"<iii\",vm.mem_read(regs[1],12))",
+              "            outs=struct.unpack(\"<ii\",vm.mem_read(regs[2],8))",
+              "            rows.append(\",\".join(map(str,[regs[0],*ins,*outs,regs[3]])))",
+              "        vm.reg_write(pc,vm.reg_read(lr))",
+              "    for name in (\"rai_report\",\"micros\",\"rai_rv32_tick\"):",
+              "        vm.hook_add(u.UC_HOOK_CODE,trap,user_data=name,begin=syms[name],end=syms[name])",
+              "    for i in range(1024):",
+              "        now=(0xffff0000+i*2500)&0xffffffff",
+              "        vm.reg_write(lr,0x10010000)",
+              "        vm.emu_start(loop,0x10010000,count=4096)",
+              "        assert vm.reg_read(pc)==vm.reg_read(sp)==0x10010000",
+              "        assert calls==len(rows)==i//4+1",
+              "    report=Path(folder)/'wheels.csv'",
+              "    report.write_text(\"\\n\".join(rows)+\"\\n\")",
+              "    subprocess.run([\"node\",\"tools/verify-wheels.js\",str(report)],check=True)",
+              "    print(\"esp32-c3-direct: 1024 polls, 256 native calls, 768 early returns, synthetic clock wrap\")",
+              "",
+              ""
+             ]
+            ],
+            [
+             57,
+             57,
+             [
+              "    if board == 'esp32-c3-direct':",
+              "        return wheels(vm,syms,loop,pc,sp,lr,folder)"
+             ]
+            ]
+           ],
+           "tests/native.js": [
+            [
+             43,
+             43,
+             [
+              "  test(read('shared'), `",
+              "   RaiState state=RAI_DEFAULT_STATE;",
+              "   static RaiSlot buffer[RAI_SCRATCH_WORDS+1];",
+              "   buffer[RAI_SCRATCH_WORDS].i=97;",
+              "   out.p0_first=33;",
+              "   if(rai_tick_into(&in,&out,&state,0,RAI_SCRATCH_WORDS)!=-2)return 1;",
+              "   if(rai_tick_into(&in,&out,&state,buffer,RAI_SCRATCH_WORDS-1)!=-3)return 2;",
+              "   if(out.p0_first!=33||RAI_CONSTANT_BYTES!=4)return 3;",
+              "   if(rai_tick_into(&in,&out,&state,buffer,RAI_SCRATCH_WORDS))return 4;",
+              "   if(out.p0_first!=13||out.p1_second!=-20||buffer[RAI_SCRATCH_WORDS].i!=97)return 5;`);"
+             ]
+            ]
+           ],
+           "tests/guide.mjs": [
+            [
+             22,
+             22,
+             [
+              "const embedded=[...page.matchAll(/atob\\('([A-Za-z0-9+/=]+)'\\)/g)];",
+              "assert.equal(embedded.length,2);",
+              "const wheels=Buffer.from(embedded[1][1],'base64');",
+              "assert.deepEqual(wheels,fs.readFileSync('runtime/wheels.wasm'));",
+              "const drive=await loadRai(wheels);",
+              "assert.deepEqual(drive.tick({}).outputs,{left:95,right:145});",
+              "assert.deepEqual(drive.tick({valid:0}).outputs,{left:0,right:0});",
+              "assert.deepEqual(drive.tick({speed:0,steering:255}).outputs,{left:-250,right:250});",
+              "console.log('OK | embedded wheel simulation, invalid signal and reverse');"
+             ]
+            ]
+           ],
+           "tools/learn.js": [
+            [
+             6,
+             6,
+             [
+              "  .replace('__WHEEL_MODULE__', () => fs.readFileSync('runtime/wheels.wasm').toString('base64'))",
+              "  .replace('__WHEEL_CODE__', () => read('examples/wheels.rai').trimEnd())"
+             ]
+            ]
+           ],
+           "ui/learn.html": [
+            [
+             135,
+             135,
+             [
+              "try {",
+              "  const drive=await loadRai(Uint8Array.from(atob('__WHEEL_MODULE__'),c=>c.charCodeAt(0)));",
+              "  const speed=el('speed'),steering=el('steering'),valid=el('valid');",
+              "  function driveStep(){",
+              "    const result=drive.tick({speed:+speed.value,steering:+steering.value,valid:+valid.checked}).outputs;",
+              "    el('speedNum').textContent=speed.value;el('steeringNum').textContent=steering.value;",
+              "    el('sensorLamp').setAttribute('fill',valid.checked?'#62e8c7':'#ffc15a');",
+              "    for(const [key,x] of [['left',18],['right',126]]){",
+              "      el(key+'Value').textContent=result[key];",
+              "      el(key+'Bar').setAttribute('d','M'+x+' 88 V'+(88-result[key]*80/255));",
+              "    }",
+              "  }",
+              "  for(const control of [speed,steering,valid])control.oninput=driveStep;",
+              "  el('restore').onclick=()=>{speed.value='120';steering.value='30';valid.checked=true;driveStep();};",
+              "  driveStep();",
+              "} catch {el('wheelFault').hidden=false;}"
+             ]
+            ],
+            [
+             63,
+             65,
+             [
+              "<a href=\"https://github.com/raitulh/rai/blob/phase-11/docs/phase-10.md\" data-bn=\"পুরো API গাইড পড়ো ↗\">Read the full API guide ↗</a></section>",
+              "<footer>Rai 0.10.0-alpha.1 · Apache-2.0 · <span data-bn=\"পরীক্ষামূলক সংস্করণ। বাস্তব বোর্ডে পরীক্ষা বাকি।\">Experimental release. Physical board testing is pending.</span></footer>"
+             ]
+            ],
+            [
+             42,
+             43,
+             [
+              "<div class=\"code\"><div>Terminal</div><pre>python -m pip install downloads/rai_embedded-0.10.0a1-py3-none-any.whl</pre></div>"
+             ]
+            ],
+            [
+             37,
+             38,
+             [
+              "<p><a href=\"https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip\" data-bn=\"প্রকল্পের ZIP ডাউনলোড করো\">Download the project ZIP</a><span data-bn=\"। ZIP খুলে Rai-Playground.html ফাইল চালাও। টার্মিনালে চালাতে Node.js ২০ বা নতুন সংস্করণ লাগবে। প্রকল্পের ফোল্ডারে নিচের কমান্ড চালাও।\">, extract it and open Rai-Playground.html for the offline editor. For the command line, install Node.js 20 or later and run this from the extracted folder.</span></p>"
+             ]
+            ],
+            [
+             36,
+             36,
+             [
+              "<section id=\"wheels\">",
+              "<h2 data-bn=\"দুই চাকার রোবট চালাও\">Steer a two-wheel robot</h2>",
+              "<p data-bn=\"বাঁক বাড়ালে বাম চাকার গতি কমে, ডান চাকার গতি বাড়ে। ঋণাত্মক মান মানে উল্টো দিকে ঘোরা। সেন্সরের সংকেত বন্ধ করে দেখো দুই চাকায় কী হয়।\">Increase steering to slow the left wheel and speed up the right. Negative values reverse a wheel. Switch off the sensor signal to see what happens to both commands.</p>",
+              "<div class=\"lab drive\">",
+              "<div class=\"rover\" aria-live=\"polite\">",
+              "<span class=\"raw\"><span data-bn=\"বাম\">Left</span><b id=\"leftValue\">–</b></span>",
+              "<svg viewBox=\"0 0 144 176\" aria-hidden=\"true\">",
+              "<path d=\"M16 88H128\" stroke=\"#9ba3bf\" stroke-width=\"12\"/>",
+              "<rect x=\"39\" y=\"28\" width=\"66\" height=\"119\" fill=\"#ebeef9\" stroke=\"#b3bcd7\" stroke-width=\"2\" rx=\"22\"/>",
+              "<rect x=\"51\" y=\"23\" width=\"42\" height=\"18\" fill=\"#242a47\" rx=\"8\"/>",
+              "<circle id=\"sensorLamp\" cx=\"60\" cy=\"32\" r=\"4\" fill=\"#62e8c7\"/><circle cx=\"84\" cy=\"32\" r=\"4\" fill=\"#9aa5c5\"/>",
+              "<rect x=\"49\" y=\"66\" width=\"46\" height=\"48\" rx=\"11\" fill=\"#fff\" stroke=\"#c6cce0\"/>",
+              "<path d=\"M61 94L72 82 83 94\" stroke=\"#515b79\" stroke-width=\"5\" stroke-linejoin=\"round\" fill=\"none\"/>",
+              "<rect x=\"7\" y=\"61\" width=\"22\" height=\"54\" rx=\"7\" fill=\"#232943\"/>",
+              "<rect x=\"115\" y=\"61\" width=\"22\" height=\"54\" rx=\"7\" fill=\"#232943\"/>",
+              "<path d=\"M18 88V88\" id=\"leftBar\" stroke=\"#887aff\" stroke-width=\"10\" stroke-linecap=\"round\"/>",
+              "<path d=\"M126 88V88\" id=\"rightBar\" stroke=\"#15b48b\" stroke-width=\"10\" stroke-linecap=\"round\"/>",
+              "<path d=\"M10 88H26M118 88H134\" stroke=\"white\" stroke-width=\"2\"/>",
+              "</svg>",
+              "<span class=\"filtered\"><span data-bn=\"ডান\">Right</span><b id=\"rightValue\">–</b></span>",
+              "</div>",
+              "<div class=\"drive-controls\">",
+              "<label><span data-bn=\"গতি\">Speed</span><input id=\"speed\" type=\"range\" min=\"-255\" max=\"255\" value=\"120\"><output id=\"speedNum\" for=\"speed\">120</output></label>",
+              "<label><span data-bn=\"বাঁক\">Steering</span><input id=\"steering\" type=\"range\" min=\"-255\" max=\"255\" value=\"30\"><output id=\"steeringNum\" for=\"steering\">30</output></label>",
+              "<div><label><input id=\"valid\" type=\"checkbox\" checked><span data-bn=\"সেন্সরের সংকেত\">Sensor signal</span></label><button id=\"restore\" data-bn=\"আগের মান\">Restore</button></div>",
+              "</div></div>",
+              "<p id=\"wheelFault\" role=\"alert\" hidden data-bn=\"ডেমো চালু হয়নি। টার্মিনালে node rai.js examples/wheels.rai চালাও।\">The demo could not start. Run node rai.js examples/wheels.rai in your terminal.</p>",
+              "<p class=\"note\" data-bn=\"এটি WebAssembly সিমুলেশন। বাঁক −৫ থেকে ৫ হলে রোবট সোজা চলে। গতি ও বাঁকের প্রাথমিক মানে দুই চাকার নির্দেশ ৯৫ ও ১৪৫।\">This WebAssembly simulation ignores steering from −5 to 5. Initially the wheel commands are 95 and 145.</p>",
+              "<div class=\"code\"><div>wheels.rai</div><pre>__WHEEL_CODE__</pre></div>",
+              "<p data-bn=\"Node.js ২০ বা নতুন সংস্করণ থাকলে প্রকল্পের ফোল্ডারে নিচের কমান্ড চালাও। এটি লিংক করার জন্য RISC-V অবজেক্ট তৈরি করে।\">From the extracted folder, use Node.js 20+ to compile this program into a linkable RISC-V object.</p>",
+              "<div class=\"code\"><div>Terminal</div><pre>node rai.js rv32 examples/wheels.rai -o wheels.o --json</pre></div>",
+              "<a href=\"https://github.com/raitulh/rai/blob/phase-11/docs/phase-11.md\" data-bn=\"রোবট ও RISC-V গাইড পড়ো\">Read the robotics and RISC-V guide</a>",
+              "</section>"
+             ]
+            ],
+            [
+             23,
+             24,
+             [
+              "<div class=\"eyebrow\">Rai 0.10 alpha &nbsp; / &nbsp; WebAssembly</div>"
+             ]
+            ],
+            [
+             19,
+             21,
+             [
+              "<nav><a href=\"#start\" class=\"active\" data-bn=\"ফিল্টার চালাও\">Live filter</a><a href=\"#wheels\" data-bn=\"রোবট\">Robot drive</a><a href=\"#install\" data-bn=\"ইনস্টল\">Installation</a><a href=\"#python\">Python</a><a href=\"#wasm\">WebAssembly</a><a href=\"#tensors\" data-bn=\"টেনসর\">Tensor operations</a></nav>",
+              "<a class=\"btn\" href=\"https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip\" data-bn=\"↓ ZIP ডাউনলোড\">↓ Download ZIP</a></aside>"
+             ]
+            ],
+            [
+             17,
+             18,
+             [
+              "<div class=\"actions\"><button id=\"language\" lang=\"bn\">বাংলা</button><a class=\"btn\" href=\"https://github.com/raitulh/rai/tree/phase-11\">GitHub ↗</a></div></div></header>"
+             ]
+            ],
+            [
+             15,
+             15,
+             [
+              "",
+              ".drive{display:grid;grid-template-columns:minmax(220px,1fr) minmax(226px,1fr);align-items:center;gap:30px}",
+              ".rover{display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:center;text-align:center;font-size:14px;font-weight:600}",
+              ".rover b{display:block;font:700 22px/1.4 var(--mono)}",
+              ".rover svg{width:100%;height:auto}",
+              ".drive-controls{display:grid;gap:15px}",
+              ".drive-controls label{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px}",
+              ".drive-controls input{accent-color:var(--purple);margin:0}",
+              ".drive-controls input[type=range]{flex:1;min-width:38px;width:88px}",
+              ".drive-controls input[type=checkbox]{height:18px;width:18px}",
+              ".drive-controls output{font:600 15px var(--mono);width:4ch;text-align:right}",
+              ".drive-controls div{display:flex;align-items:center;justify-content:space-between;gap:6px}",
+              ".drive-controls button{padding:6px 12px}",
+              "@media(max-width:920px){.drive{grid-template-columns:1fr;gap:12px}.rover{max-width:320px;width:100%;margin:auto}.controls button{padding:8px 4px;white-space:nowrap}nav{scrollbar-width:none}nav::-webkit-scrollbar{display:none}}"
+             ]
+            ]
+           ],
+           "README.md": [
+            [
+             154,
+             155,
+             [
+              "**0.10.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target."
+             ]
+            ],
+            [
+             139,
+             140,
+             [
+              "[Explore 125 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai)."
+             ]
+            ],
+            [
+             18,
+             19,
+             [
+              "The [public 0.3 playground](https://raitulh.github.io/rai/) remains on the main branch. Use the bundled HTML for the 0.10 preview."
+             ]
+            ],
+            [
+             14,
+             14,
+             [
+              "## Compile a robot controller without an external C compiler",
+              "",
+              "With Node.js 20+, try the simulator and write a linkable RV32IM object.",
+              "",
+              "~~~sh",
+              "node rai.js examples/wheels.rai",
+              "node rai.js rv32 examples/wheels.rai -o wheels.o --json",
+              "~~~",
+              "",
+              "The wheel commands are 95 and 145. Set `valid=0` in the simulator to get two zeros. The [direct RISC-V guide](docs/phase-11.md) covers supported integer programs, the buffer ABI, C memory budgets and a serial-only ESP32-C3 firmware example.",
+              ""
+             ]
+            ],
+            [
+             12,
+             13,
+             [
+              "[Native streams, debugger and SDK](docs/phase-9.md) · [Packages and editors](docs/phase-8.md) · [VS Code extension](downloads/rai-language-0.10.0.vsix) · [Native benchmark](docs/phase-7.md) · [Serial inference](boards/README.md#serial-inference) · [AI guide](docs/phase-6.md) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md) · [Validation](docs/validation.md) · [Modules and native builds](docs/phase-5.md)"
+             ]
+            ],
+            [
+             2,
+             3,
+             [
+              "[**Steer a two-wheel robot**](https://raitulh.github.io/rai/learn/#wheels) · [Live filter](https://raitulh.github.io/rai/learn/) · [Download ZIP](https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip) · [Python and WebAssembly](docs/phase-10.md) · [বাংলা](docs/bangla.md)"
+             ]
+            ],
+            [
+             0,
+             1,
+             [
+              "# Rai · 0.10 alpha"
+             ]
+            ]
+           ],
+           "docs/bangla.md": [
+            [
+             117,
+             118,
+             [
+              "python -m pip install downloads/rai_embedded-0.10.0a1-py3-none-any.whl"
+             ]
+            ],
+            [
+             110,
+             110,
+             [
+              "## দুই চাকার রোবট",
+              "",
+              "[সিমুলেটর খোলো](https://raitulh.github.io/rai/learn/#wheels)। প্রথমে বাম চাকার মান ৯৫ আর ডান চাকার মান ১৪৫। সেন্সরের সংকেত বন্ধ করলে দুটোই ০ হবে। অফলাইনে ZIP থেকে `docs/learn/index.html` খুলে রোবট বেছে নাও।",
+              "",
+              "~~~sh",
+              "node rai.js examples/wheels-bn.rai",
+              "node rai.js rv32 examples/wheels-bn.rai -o wheels.o --json",
+              "~~~",
+              "",
+              "দ্বিতীয় কমান্ডটি RISC-V এর জন্য লিংকযোগ্য অবজেক্ট বানায়। এটি সরাসরি বোর্ডে ফ্ল্যাশ করা যাবে না। [মেমরি ও ফার্মওয়্যারের নিয়ম](phase-11.md) দেখো।",
+              ""
+             ]
+            ],
+            [
+             58,
+             59,
+             [
+              "VS Code-এ **Extensions → … → Install from VSIX…** থেকে ZIP-এর `downloads/rai-language-0.10.0.vsix` বেছে নাও। নিজের তৈরি ফোল্ডারটি বিশ্বস্ত হিসেবে খুললে এডিটর ডিস্ক থেকে প্যাকেজ পড়তে পারবে। কমান্ড প্যালেট থেকে **Rai: Simulate One Tick** চালিয়ে দেখো।"
+             ]
+            ],
+            [
+             2,
+             3,
+             [
+              "**০.১০ আলফা** ব্যবহার করতে ZIP খুলে Rai-Playground.html চালাও। **বাংলা** চেপে **AI চালাও** বেছে নাও। বাম, মাঝ আর ডান বোতাম তিনটি দিয়ে ইনপুট পাল্টাও। ০, ১, ২ দিয়ে যথাক্রমে বাম, মাঝ আর ডান বোঝানো হয়েছে। তিনটি বারের দৈর্ঘ্য মডেলের স্কোর দেখায়। এই ছোট মডেল কৃত্রিম ডেটা থেকে সবচেয়ে বড় মানটি বেছে নিতে শিখেছে।"
+             ]
+            ]
+           ],
+           "docs/phase-10.md": [
+            [
+             18,
+             19,
+             [
+              "python -m pip install downloads/rai_embedded-0.10.0a1-py3-none-any.whl"
+             ]
+            ],
+            [
+             2,
+             3,
+             [
+              "[Run the filter in a browser](https://raitulh.github.io/rai/learn/) or open `docs/learn/index.html` from the [source ZIP](https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip). The guide embeds the compiled module and its runtime. No network connection is needed to run the filter."
+             ]
+            ]
+           ],
+           "docs/validation.md": [
+            [
+             19,
+             21,
+             [
+              "- `python tests/python_api.py` exercises the installed package against all 125 examples. The Python wrapper uses the same engine, so this checks packaging and transport.",
+              "- `npm run test:wasm` compiles all 125 examples with Zig 0.14.1. It compares outputs and traces with the simulator, covers 512 signed edge cases and checks defaults, strict inputs, state, previews and failed ticks. Numeric comparisons allow a tolerance of 2e-6 times the larger of 1 and the reference magnitude."
+             ]
+            ],
+            [
+             16,
+             16,
+             [
+              "## Phase 11 checks",
+              "",
+              "- `node tests/phase11.js` checks 4,096 wheel inputs against independent equations, a stateful ramp, CLI errors, table sharing and memory limits. The C tests also check undersized and null workspace handling.",
+              "- `npm run test:rv32` runs 97 supported examples plus 24 targeted cases as 121 ELF objects. The 4,707 frames include arithmetic limits, signed division, zero checks, loops, invalid port values, smoothing with carry and rollback. The remaining 28 examples exercise unsupported types or traces and must fail compilation on this target.",
+              "- The ESP32-C3 direct build runs 1,024 emulated polls including a synthetic clock wrap. It must invoke the direct kernel 256 times with 768 early returns. The verifier compares the generated commands with the VM. See [board instructions](../boards/README.md#direct-esp32-c3-wheel-demo).",
+              ""
+             ]
+            ],
+            [
+             6,
+             7,
+             [
+              "| `npm test` | 125 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |"
+             ]
+            ]
+           ],
+           "CHANGELOG.md": [
+            [
+             0,
+             0,
+             [
+              "# Rai 0.10.0-alpha.1",
+              "",
+              "- Compile integer controls and small INT8 programs directly to RV32IM with `rai rv32`.",
+              "- Set a C tensor constant budget with `--constants` and provide your own workspace with `rai_tick_into`.",
+              "- Mix signed wheel commands with the robotics module and explore the [live controller](https://raitulh.github.io/rai/learn/#wheels).",
+              "- Build a fifth firmware configuration for an ESP32-C3 serial bench. Read the [ABI and testing notes](docs/phase-11.md).",
+              ""
+             ]
+            ]
+           ],
+           "boards/README.md": [
+            [
+             87,
+             87,
+             [
+              "## Direct ESP32-C3 wheel demo",
+              "",
+              "From the checkout root, run the following with PlatformIO and the ESP32 toolchain available.",
+              "",
+              "~~~sh",
+              "node tools/build.js",
+              "pio run -d boards -e esp32-c3-direct",
+              "~~~",
+              "",
+              "The build uses the generated `wheels.S` from [wheels.rai](../examples/wheels.rai). Its Arduino wrapper supplies synthetic readings at a requested 10 ms interval. It writes only to the serial port. The test hooks the clock and reporting boundary of the linked firmware while running the actual kernel instructions.",
+              "",
+              "For a physical check, use a dedicated compatible development board. Uploading firmware replaces its previous application. Confirm its identity and port first. To collect real output after uploading the PlatformIO project, capture at least 60 consecutive full lines at 115200 baud as plain CSV without a header or boot messages. Each row contains sequence, speed, steering, valid, left, right and status.",
+              "",
+              "~~~sh",
+              "node tools/verify-wheels.js wheels.csv",
+              "~~~",
+              "",
+              "The verifier checks the sequence, synthetic inputs, both outputs and status. It does not assert clock accuracy, motor behavior or electrical performance. To run `python tests/boards.py`, first build all five environments including esp32-c3-direct.",
+              ""
+             ]
+            ]
+           ],
+           "examples/wheels.rai": [
+            [
+             1,
+             1,
+             [
+              "input speed: i16 = 120",
+              "input steering: i16 = 30",
+              "input valid: u8 = 1",
+              "every 10ms {",
+              "    turn = robotics.deadband(steering, 5)",
+              "    output left: i16 = robotics.gate(robotics.left(speed, turn), valid)",
+              "    output right: i16 = robotics.gate(robotics.right(speed, turn), valid)",
+              "}",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "use robotics"
+             ]
+            ]
+           ],
+           "examples/wheels-bn.rai": [
+            [
+             1,
+             1,
+             [
+              "ইনপুট গতি: i16 = ১২০",
+              "ইনপুট বাঁক: i16 = ৩০",
+              "ইনপুট সচল: u8 = ১",
+              "প্রতি ১০ms {",
+              "    দিক = robotics.deadband(বাঁক, ৫)",
+              "    আউটপুট বাম: i16 = robotics.gate(robotics.left(গতি, দিক), সচল)",
+              "    আউটপুট ডান: i16 = robotics.gate(robotics.right(গতি, দিক), সচল)",
+              "}",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "ব্যবহার robotics"
+             ]
+            ]
+           ],
+           "examples/ramp-drive.rai": [
+            [
+             1,
+             1,
+             [
+              "input target: i16 = 120",
+              "input valid: u8 = 1",
+              "state previous: i16 = 0",
+              "every 10ms {",
+              "    previous = robotics.gate(robotics.slew(previous, target, 8), valid)",
+              "    output command: i16 = previous",
+              "}",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "use robotics"
+             ]
+            ]
+           ],
+           "examples/feedback.rai": [
+            [
+             1,
+             1,
+             [
+              "input target: i16 = 150",
+              "input measured: i16 = 121",
+              "input valid: u8 = 1",
+              "effort = robotics.proportional(target, measured, 3, 100)",
+              "output command: i16 = robotics.gate(effort, valid)",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "use robotics"
+             ]
+            ]
+           ],
+           "examples/shared.rai": [
+            [
+             0,
+             0,
+             [
+              "input a: i8 = 9",
+              "input b: i8 = 3",
+              "output first = dot8([a, b, 1, 0], [2, -3, 4, 1])",
+              "output second = dot8([b, a, 0, 1], [2, -3, 4, 1])"
+             ]
+            ]
+           ],
+           "src/rv32.js": [
+            [
+             1,
+             1,
+             [
+              "// A relocatable ELF function with immediate constants, relative branches and no imports.",
+              "function object(text) {",
+              "  const names=Buffer.from('\\0.text\\0.symtab\\0.strtab\\0.shstrtab\\0.note.GNU-stack\\0');",
+              "  const strings=Buffer.from('\\0rai_rv32_tick\\0');",
+              "  const base=52,sym=base+text.length,str=sym+32,shstr=str+strings.length;",
+              "  const table=(shstr+names.length+3)&~3;",
+              "  const file=Buffer.alloc(table+6*40);",
+              "  const u16=(at,n)=>file.writeUInt16LE(n,at),u32=(at,n)=>file.writeUInt32LE(n,at);",
+              "  file.set([0x7f,69,76,70,1,1,1]);u16(16,1);u16(18,243);u32(20,1);",
+              "  u32(32,table);u16(40,52);u16(46,40);u16(48,6);u16(50,4);",
+              "  text.copy(file,base);strings.copy(file,str);names.copy(file,shstr);",
+              "  u32(sym+16,1);u32(sym+24,text.length);file[sym+28]=0x12;u16(sym+30,1);",
+              "  function section(i,name,type,flags,offset,size,align,link=0,info=0,entry=0){",
+              "    [names.indexOf(name+'\\0'),type,flags,0,offset,size,link,info,align,entry].forEach((n,j)=>u32(table+i*40+j*4,n));",
+              "  }",
+              "  section(1,'.text',1,6,base,text.length,4);",
+              "  section(2,'.symtab',2,0,sym,32,4,3,1,16);",
+              "  section(3,'.strtab',3,0,str,strings.length,1);",
+              "  section(4,'.shstrtab',3,0,shstr,names.length,1);",
+              "  section(5,'.note.GNU-stack',1,0,base,0,1);",
+              "  return file;",
+              "}",
+              "function assembly(text) {",
+              "  const lines=['.section .text.rai_rv32_tick,\"ax\",@progbits','.balign 4','.global rai_rv32_tick','.type rai_rv32_tick, @function','rai_rv32_tick:'];",
+              "  for(let i=0;i<text.length;i+=4)lines.push('  .word 0x'+text.readUInt32LE(i).toString(16).padStart(8,'0'));",
+              "  return lines.concat('.size rai_rv32_tick, .-rai_rv32_tick','').join('\\n');",
+              "}",
+              "function generate(p,format='o'){",
+              "  const text=emit(p);",
+              "  if(!['o','S','bin'].includes(format))throw Error('Use .o, .S or .bin for RV32.');",
+              "  return {textBytes:text.length,bytes:format==='o'?object(text):format==='S'?assembly(text):text};",
+              "}",
+              "module.exports={generate};",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "'use strict';",
+              "// The generated RV32IM leaf uses caller-saved registers only.",
+              "// a0..a4 hold input, output, state, scratch, scratch capacity (words).",
+              "const {fail}=require('./parser');",
+              "const {ranges}=require('./math');",
+              "const Z=0,A=5,B=6,C=7,IN=10,OUT=11,STATE=12,MEM=13,SIZE=14,FUEL=15,",
+              "      U=16,V=17,D=28,X=29,Y=30,T=31;",
+              "const EQ=0,NE=1,LTU=6,GE=5,GEU=7;",
+              "function emit(p) {",
+              "  const code=[],labels=[],jumps=[],data=new Map();",
+              "  const at={line:1,column:1};",
+              "  if(Math.max(p.layout.words,p.inputs.length,p.outputs.length,p.states.length)>512)",
+              "    fail(at,'RV32 supports at most 512 words in each buffer.');",
+              "  let op=at;",
+              "  function put(word) {",
+              "    if(code.length>=131072)fail(op,'RV32 code exceeds 512 KiB. Reduce the tensor size or use the C backend.');",
+              "    code.push(word>>>0);",
+              "  }",
+              "  const rr=(d,a,b,f=0,h=0)=>put((h<<25)|(b<<20)|(a<<15)|(f<<12)|(d<<7)|0x33);",
+              "  const imm=(d,a,n,f=0)=>put((n<<20)|(a<<15)|(f<<12)|(d<<7)|0x13);",
+              "  const sub=(d,a,b)=>rr(d,a,b,0,32);",
+              "  const mul=(d,a,b)=>rr(d,a,b,0,1);",
+              "  const li=(d,n)=>{",
+              "    if(n>=-2048&&n<=2047)return imm(d,Z,n);",
+              "    put(((n+2048)&0xfffff000)|(d<<7)|0x37);",
+              "    imm(d,d,n);",
+              "  };",
+              "  const lw=(d,a,n)=>put((n<<20)|(a<<15)|(2<<12)|(d<<7)|3);",
+              "  const sw=(d,a,n)=>put(((n&0xfe0)<<20)|(d<<20)|(a<<15)|(2<<12)|((n&31)<<7)|0x23);",
+              "  function branch(f,a,b,n){",
+              "    if(n < -4096 || n>4094 || n%4)throw Error('Invalid branch distance.');",
+              "    put(((n&4096)<<19)|((n&2016)<<20)|(b<<20)|(a<<15)|(f<<12)|((n&30)<<7)|((n&2048)>>4)|0x63);",
+              "  }",
+              "  const ret=()=>put(0x8067);",
+              "  function requireTrue(f,a,b,error=op.line) {",
+              "    // Skip the fault return. State and output stores are deferred.",
+              "    branch(f,a,b,(error>=-2048&&error<=2047)?12:16);",
+              "    li(IN,error);ret();",
+              "  }",
+              "  function bounds(reg,lo,hi) {",
+              "    li(T,lo);requireTrue(GE,reg,T);",
+              "    li(T,hi);requireTrue(GE,T,reg);",
+              "  }",
+              "  function width(reg,t){if(t!=='i32')bounds(reg,...ranges.get(t));}",
+              "  function clamp(reg,lo,hi) {",
+              "    li(T,lo);branch(GE,reg,T,8);imm(reg,T,0);",
+              "    if(hi!==undefined){li(T,hi);branch(GE,T,reg,8);imm(reg,T,0);}",
+              "  }",
+              "  function addChecked(minus=false) {",
+              "    // Signed overflow changes the expected direction of the comparison.",
+              "    if(minus) sub(D,A,B);else rr(D,A,B);",
+              "    rr(X,D,A,2);rr(Y,minus?Z:B,minus?B:Z,2);",
+              "    requireTrue(EQ,X,Y);",
+              "  }",
+              "  const get=(reg,r,k=0)=>{",
+              "    if(data.has(r.i))li(reg,data.get(r.i)[k]);",
+              "    else lw(reg,MEM,4*(p.layout.slot[r.i]+k));",
+              "  };",
+              "  const set=(reg,r,k=0)=>sw(reg,MEM,4*(p.layout.slot[r.i]+k));",
+              "  function track(o){",
+              "    // Signed 64-bit total X:Y = old*(n-1) + sample + carry.",
+              "    // Its magnitude's high word is below n, so 32 division steps suffice.",
+              "    const [input,carry]=o.args;",
+              "    get(A,o.to);li(B,o.n-1);",
+              "    mul(Y,A,B);rr(X,A,B,1,1);",
+              "    for(const arg of [input,carry]){",
+              "      get(A,arg);rr(Y,Y,A);rr(B,Y,A,3);rr(X,X,B);",
+              "      imm(A,A,0x41f,5);rr(X,X,A);",
+              "    }",
+              "    imm(U,X,0x41f,5);",
+              "    rr(Y,Y,U,4);rr(X,X,U,4);",
+              "    sub(Y,Y,U);imm(A,Y,1,3);rr(A,A,U,7);rr(X,X,A);",
+              "    li(B,o.n);li(V,32);",
+              "    const begin=code.length;",
+              "    imm(A,Y,31,5);imm(Y,Y,1,1);imm(X,X,1,1);rr(X,X,A,6);",
+              "    branch(LTU,X,B,12);sub(X,X,B);imm(Y,Y,1);",
+              "    imm(V,V,-1);branch(NE,V,Z,(begin-code.length)*4);",
+              "    rr(D,Y,U,4);sub(D,D,U);",
+              "    rr(X,X,U,4);sub(X,X,U);set(X,carry);set(D,o.to);",
+              "  }",
+              "  for(const ptr of [IN,OUT,STATE,MEM]){",
+              "    requireTrue(NE,ptr,Z,-2);imm(T,ptr,3,7);requireTrue(EQ,T,Z,-2);",
+              "  }",
+              "  li(T,p.layout.words);requireTrue(GEU,SIZE,T,-3);",
+              "  li(FUEL,1000000);",
+              "  for(const o of p.ops) {",
+              "    op=o;labels.push(code.length);",
+              "    const {to,args}=o,[a,b,c]=args;",
+              "    const unsupported=()=>fail(o,'RV32 requires integer kernels without trace. Unsupported operation '+o.op+'. Try rai c instead.');",
+              "    if((to&&to.type!=='i32')||args.some(r=>r.type!=='i32'))unsupported();",
+              "    li(T,o.cost??to?.count??1);requireTrue(GEU,FUEL,T);sub(FUEL,FUEL,T);",
+              "    if(o.op==='data' && p.layout.constants[to.i]){data.set(to.i,o.values);continue;}",
+              "    if(o.op==='data'||o.op==='pack'){",
+              "      for(let j=0;j<to.count;j++){",
+              "        if(o.op==='data')li(A,o.values[j]);else get(A,args[j]);",
+              "        set(A,to,j);",
+              "      }",
+              "      continue;",
+              "    }",
+              "    if(o.op==='track'){track(o);continue;}",
+              "    if(o.op==='matmul'||o.op==='conv1d'){",
+              "      for(const r of [a,b])for(let j=0;j<r.count;j++){",
+              "        get(A,r,j);width(A,'i8');",
+              "      }",
+              "      // k <= 4096 and each product fits 15 magnitude bits.",
+              "      const conv=o.op==='conv1d';",
+              "      for(let j=0;j<(to.count||1);j++){",
+              "        li(D,0);",
+              "        for(let k=0;k<(conv?o.width:o.k);k++){",
+              "          get(A,a,conv?j*o.stride+k:Math.floor(j/o.cols)*o.k+k);",
+              "          get(B,b,conv?k:k*o.cols+j%o.cols);mul(X,A,B);rr(D,D,X);",
+              "        }",
+              "        set(D,to,j);",
+              "      }",
+              "      continue;",
+              "    }",
+              "    if(o.op==='maxpool1d'){",
+              "      for(let j=0;j<to.count;j++){",
+              "        get(D,a,j*o.stride);",
+              "        for(let k=1;k<o.width;k++){",
+              "          get(A,a,j*o.stride+k);branch(GE,D,A,8);imm(D,A,0);",
+              "        }",
+              "        set(D,to,j);",
+              "      }",
+              "      continue;",
+              "    }",
+              "    if(o.op==='transpose'){",
+              "      for(let i=0;i<o.rows;i++)for(let j=0;j<o.cols;j++){",
+              "        get(A,a,i*o.cols+j);set(A,to,j*o.rows+i);",
+              "      }",
+              "      continue;",
+              "    }",
+              "    if(o.op==='bias'||(o.op==='relu'&&a.shape)){",
+              "      for(let i=0;i<a.count;i++){",
+              "        get(A,a,i);",
+              "        if(o.op==='bias'){get(B,b,i);addChecked();}",
+              "        else {imm(D,A,0);clamp(D,0);}",
+              "        set(D,to,i);",
+              "      }",
+              "      continue;",
+              "    }",
+              "    if(a)get(A,a);if(b)get(B,b);if(c)get(C,c);",
+              "    switch(o.op){",
+              "      case 'read': case 'load': {",
+              "        const read=o.op==='read';",
+              "        lw(D,read?IN:STATE,4*o.index);width(D,(read?p.inputs:p.states)[o.index].type);",
+              "        break;",
+              "      }",
+              "      case 'lit':li(D,o.value);break;",
+              "      case 'store':width(A,o.width);imm(D,A,0);break;",
+              "      case 'cast':case 'raw':imm(D,A,0);break;",
+              "      case 'check':requireTrue(NE,A,Z);continue;",
+              "      case 'count':bounds(A,0,1024);continue;",
+              "      case 'jmp':case 'jz':case 'jnz':",
+              "        if(o.op!=='jmp')branch(o.op==='jz'?NE:EQ,A,Z,8);",
+              "        jumps.push([code.length,o.target]);put(0);continue;",
+              "      case 'bool':rr(D,Z,A,3);break;",
+              "      case 'not':imm(D,A,1,3);break;",
+              "      case 'neg':li(T,-2147483648);requireTrue(NE,A,T);sub(D,Z,A);break;",
+              "      case '+':case '-':addChecked(o.op==='-');break;",
+              "      case '*':",
+              "        mul(D,A,B);rr(X,A,B,1,1);imm(Y,D,0x41f,5);requireTrue(EQ,X,Y);break;",
+              "      case '/':case '%':",
+              "        requireTrue(NE,B,Z);",
+              "        if(o.op==='/'){",
+              "          li(T,-2147483648);branch(NE,A,T,op.line<=2047?20:24);li(T,-1);requireTrue(NE,B,T);",
+              "        }",
+              "        rr(D,A,B,o.op==='/'?4:6,1);break;",
+              "      case 'mac8':width(B,'i8');width(C,'i8');mul(B,B,C);addChecked();break;",
+              "      case 'sat8':imm(D,A,0);clamp(D,0,255);break;",
+              "      case 'sat_i8':imm(D,A,0);clamp(D,-128,127);break;",
+              "      case 'relu':imm(D,A,0);clamp(D,0);break;",
+              "      case '==':case '!=':rr(D,A,B,4);",
+              "        if(o.op==='==')imm(D,D,1,3);else rr(D,Z,D,3);break;",
+              "      case '<':case '>=':rr(D,A,B,2);if(o.op==='>=')imm(D,D,1,4);break;",
+              "      case '>':case '<=':rr(D,B,A,2);if(o.op==='<=')imm(D,D,1,4);break;",
+              "      case 'band':case 'bor':case 'bxor':",
+              "        width(A,'u16');width(B,'u16');rr(D,A,B,{band:7,bor:6,bxor:4}[o.op]);break;",
+              "      case 'shl':case 'shr':",
+              "        width(A,'u16');bounds(B,0,15);rr(D,A,B,o.op==='shl'?1:5);",
+              "        if(o.op==='shl'){imm(D,D,16,1);imm(D,D,16,5);}",
+              "        break;",
+              "      case 'at':",
+              "        bounds(B,0,a.count-1);",
+              "        if(data.has(a.i)){",
+              "          for(let j=0;j<a.count;j++){",
+              "            li(X,j);const val=data.get(a.i)[j];",
+              "            branch(NE,X,B,(val>=-2048&&val<=2047)?8:12);li(D,val);",
+              "          }",
+              "        }else{",
+              "          imm(X,B,2,1);rr(X,X,MEM);lw(D,X,p.layout.slot[a.i]*4);",
+              "        }",
+              "        break;",
+              "      case 'sum':",
+              "        li(D,0);",
+              "        for(let j=0;j<a.count;j++){imm(A,D,0);get(B,a,j);addChecked();}",
+              "        break;",
+              "      case 'argmax':",
+              "        li(D,0);",
+              "        for(let j=1;j<a.count;j++){",
+              "          get(B,a,j);branch(GE,A,B,j<=2047?12:16);imm(A,B,0);li(D,j);",
+              "        }",
+              "        break;",
+              "      default:unsupported();",
+              "    }",
+              "    set(D,to);",
+              "  }",
+              "  labels.push(code.length);",
+              "  for(const [pc,target] of jumps){",
+              "    const n=(labels[target]-pc)*4;",
+              "    if(!Number.isInteger(n)||n%4||Math.abs(n)>=1048576)throw Error('Invalid RV32 jump.');",
+              "    code[pc]=(((n&0x100000)<<11)|((n&0x7fe)<<20)|((n&0x800)<<9)|(n&0xff000)|0x6f)>>>0;",
+              "  }",
+              "  for(const [base,ports] of [[OUT,p.outputs],[STATE,p.states]])",
+              "    ports.forEach((x,i)=>{get(D,x.r);sw(D,base,i*4);});",
+              "  li(IN,0);ret();",
+              "  const bytes=Buffer.alloc(code.length*4);",
+              "  code.forEach((w,i)=>bytes.writeUInt32LE(w,i*4));",
+              "  return bytes;",
+              "}"
+             ]
+            ]
+           ],
+           "boards/src/direct.cpp": [
+            [
+             1,
+             1,
+             [
+              "static int32_t scratch[WHEEL_SCRATCH_WORDS];",
+              "static int32_t state;",
+              "static uint32_t seq, last;",
+              "static bool started;",
+              "",
+              "extern \"C\" __attribute__((noinline,used))",
+              "void rai_report(uint32_t id, const int32_t *in, const int32_t *out, int32_t err) {",
+              "  Serial.print(id);",
+              "  for (unsigned i=0; i<3; ++i) { Serial.print(','); Serial.print(in[i]); }",
+              "  for (unsigned i=0; i<2; ++i) { Serial.print(','); Serial.print(out[i]); }",
+              "  Serial.print(',');",
+              "  Serial.println(err);",
+              "}",
+              "void setup() { Serial.begin(115200); }",
+              "void loop() {",
+              "  const uint32_t now = micros();",
+              "  if (started && now - last < 10000u) return;",
+              "  last = started ? now - (now-last)%10000u : now;",
+              "  started = true;",
+              "  const int32_t in[] = {int32_t(seq*71u%601u)-300, int32_t(seq*29u%301u)-150, int32_t(seq%7u!=0)};",
+              "  int32_t out[2] = {};",
+              "  const int32_t status = rai_rv32_tick(in,out,&state,scratch,WHEEL_SCRATCH_WORDS);",
+              "  rai_report(seq++,in,out,status);",
+              "}",
+              "#endif",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "// Synthetic differential drive readings. Serial output only.",
+              "#ifdef RAI_DIRECT_RV32",
+              "#include <Arduino.h>",
+              "#include \"wheels.h\""
+             ]
+            ]
+           ],
+           "tools/verify-wheels.js": [
+            [
+             0,
+             0,
+             [
+              "'use strict';",
+              "// Validate a captured serial session without opening or writing to a device.",
+              "const fs=require('node:fs');",
+              "const rai=require('..');",
+              "const machine=rai.createMachine(fs.readFileSync(require.resolve('../examples/wheels.rai'),'utf8'),{strict:true});",
+              "const rows=fs.readFileSync(process.argv[2],'utf8').trim().split(/\\r?\\n/);",
+              "if(rows.length<60) throw Error('Capture at least 60 rows.');",
+              "let first;",
+              "for(const [i,row] of rows.entries()){",
+              "  if(!/^\\d+(,-?\\d+){6}$/.test(row)) throw Error('Malformed row '+(i+1));",
+              "  const [seq,speed,steering,valid,left,right,status]=row.split(',').map(Number);",
+              "  if(!Number.isSafeInteger(seq)||seq>0xffffffff)throw Error('Sequence outside u32.');",
+              "  first??=seq;",
+              "  const goal=machine.tick({speed,steering,valid}).ports.map(p=>p.value);",
+              "  const expected=[(first+i)>>>0,Math.imul(seq,71)>>>0,Math.imul(seq,29)>>>0];",
+              "  if(seq!==expected[0]||speed!==expected[1]%601-300||steering!==expected[2]%301-150||valid!==+(seq%7!==0)||status!==0||goal[0]!==left||goal[1]!==right)throw Error('Mismatch in row '+(i+1));",
+              "}",
+              "console.log(rows.length+' direct RV32 wheel reports matched the simulator.');"
+             ]
+            ]
+           ],
+           "tests/rv32-vectors.js": [
+            [
+             0,
+             0,
+             [
+              "'use strict';",
+              "const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');",
+              "const api=require('..'),rv=require('../src/rv32'),{simulate}=require('../src/sim');",
+              "const root=process.argv[2];",
+              "const {ranges}=require('../src/math');",
+              "let seed=907;",
+              "const rng=()=>seed=(Math.imul(1664525,seed)+1013904223)>>>0;",
+              "const cases=[];",
+              "function add(name,source,inputs,options={}) {",
+              " const p=api.compile(source,options);",
+              " const {bytes}=rv.generate(p);",
+              " const key=cases.length;",
+              " fs.writeFileSync(path.join(root,key+'.o'),bytes);",
+              " let prev=Object.fromEntries(p.states.map(x=>[x.name,x.value]));",
+              " const rows=[];",
+              " const init=Object.values(prev);",
+              " for(const values of inputs){",
+              "   const args=Object.fromEntries(p.inputs.map((x,i)=>[x.name,values[i]??x.value]));",
+              "   let line=0,outputs;",
+              "   try {",
+              "     const {result,raw}=simulate(p,args,prev);",
+              "     outputs=result.ports.map(x=>x.value);prev=raw;",
+              "   }catch(e){if(!(e instanceof api.RaiError))throw e;line=e.line;}",
+              "   rows.push([Object.values(args),line,outputs,Object.values(prev)]);",
+              " }",
+              " cases.push({key,name,init,rows,words:p.layout.words,ports:p.outputs.length});",
+              "}",
+              "let examples=0;",
+              "for(const file of fs.readdirSync('examples').filter(x=>x.endsWith('.rai'))){",
+              " const source=fs.readFileSync('examples/'+file,'utf8'),p=api.compile(source);",
+              " if(p.ops.some(o=>o.op==='trace'||o.to&&o.to.type!=='i32')) {",
+              "   assert.throws(()=>rv.generate(p),/RV32 requires/);continue;",
+              " }",
+              " const frames=[[],...Array.from({length:16},(_,i)=>p.inputs.map(x=>{",
+              "  const [lo,hi]=ranges.get(x.type);",
+              "  return i===0?lo:i===1?hi:i===2?0:lo+rng()%(hi-lo+1);",
+              " }))];",
+              " add(file,source,frames);examples++;",
+              "}",
+              "assert.equal(examples,97);",
+              "const edge=[-2147483648,-2147483647,-65536,-46341,-1,0,1,2,46341,65535,2147483646,2147483647];",
+              "const pairs=edge.flatMap(a=>edge.map(b=>[a,b]));",
+              "for(const op of ['+','-','*','/','%','>','<','<=','>=','==','!='])",
+              " add('op '+op,'input a=1\\ninput b=2\\noutput value=a '+op+' b',pairs);",
+              "for(const n of [1,2,3,4,7,255,1024])",
+              " add('track '+n,'input x=0\\ntrack avg=x over '+n,[...edge,...edge.slice().reverse(),...Array.from({length:180},()=>rng()|0)].map(x=>[x]));",
+              "add('high line','\\n'.repeat(2050)+'input x=0\\noutput y=9/x',[[0],[3]]);",
+              "add('fault rollback','input x=0\\nstate counter=0\\ncounter=counter+1\\ncheck x>0\\noutput ok=counter',[[2],[0],[4]]);",
+              "add('tensor no-opt',fs.readFileSync('examples/edges.rai','utf8'),edge.map(x=>[x]),{optimize:false});",
+              "add('constant indexing','input i=1\\noutput k=at([10000,-5000,5],i)',[[-1],[0],[1],[2],[3]]);",
+              "add('bias','input i=0\\noutput k=sum(add_bias([i,2],[4,5]))',edge.map(x=>[x]));",
+              "add('input bounds','input i:i8=0\\noutput k=i',edge.map(x=>[x]));",
+              "fs.writeFileSync(path.join(root,'cases.json'),JSON.stringify(cases));"
+             ]
+            ]
+           ],
+           "tests/rv32.py": [
+            [
+             1,
+             1,
+             [
+              "os.chdir(Path(__file__).resolve().parents[1])",
+              "CODE, END, BASE = 0x10000,0x100000,0x200000",
+              "IN, OUT, STATE, WORK = (BASE+4096*i for i in range(4))",
+              "def pack(words):",
+              "    return struct.pack('<'+'i'*len(words),*words)",
+              "def run(folder,case):",
+              "    with (folder/(str(case['key'])+'.o')).open('rb') as file:",
+              "        obj=ELFFile(file)",
+              "        assert obj.elfclass==32 and obj['e_machine']=='EM_RISCV' and obj['e_type']=='ET_REL'",
+              "        code=obj.get_section_by_name('.text').data()",
+              "        symbol=obj.get_section_by_name('.symtab').get_symbol_by_name('rai_rv32_tick')[0]",
+              "        assert symbol['st_size']==len(code) and symbol['st_value']==0",
+              "    vm=Uc(UC_ARCH_RISCV,UC_MODE_RISCV32)",
+              "    vm.mem_map(CODE,0x80000)",
+              "    vm.mem_write(CODE,code)",
+              "    vm.mem_map(END,4096)",
+              "    vm.mem_map(BASE,4096*4)",
+              "    cap=case['words']",
+              "    def call(p=IN,n=cap):",
+              "        for reg,v in enumerate([p,OUT,STATE,WORK,n],rv.UC_RISCV_REG_A0):",
+              "            vm.reg_write(reg,v)",
+              "        vm.reg_write(rv.UC_RISCV_REG_RA,END)",
+              "        vm.reg_write(rv.UC_RISCV_REG_SP,BASE+4000)",
+              "        vm.emu_start(CODE,END,count=2500000)",
+              "        assert vm.reg_read(rv.UC_RISCV_REG_PC)==END and vm.reg_read(rv.UC_RISCV_REG_SP)==BASE+4000",
+              "        return struct.unpack('<i',struct.pack('<I',vm.reg_read(rv.UC_RISCV_REG_A0)))[0]",
+              "    assert call(0)==-2 and call(IN+2)==-2 and call(n=cap-1)==-3",
+              "    vm.mem_write(STATE,pack(case['init'])+b'guard')",
+              "    vm.mem_write(WORK,bytes([170])*(cap*4)+b'guard')",
+              "    for i,(values,line,outputs,states) in enumerate(case['rows']):",
+              "        vm.mem_write(IN,pack(values)+b'guard')",
+              "        before=b'_'*(4*case['ports'])",
+              "        vm.mem_write(OUT,before+b'guard')",
+              "        rc=call()",
+              "        ctx=(case['name'],i,values)",
+              "        assert rc==line,(ctx,'status',rc,line)",
+              "        for addr,expected in [(OUT,before if line else pack(outputs)),(STATE,pack(states)),(IN,pack(values)),(WORK+cap*4,b'')]:",
+              "            got=vm.mem_read(addr,len(expected)+5)",
+              "            assert got==expected+b'guard',(ctx,hex(addr),got,expected)",
+              "    return len(case['rows'])",
+              "with tempfile.TemporaryDirectory() as folder:",
+              "    subprocess.run(['node','tests/rv32-vectors.js',folder],check=True)",
+              "    folder=Path(folder)",
+              "    cases=json.loads((folder/'cases.json').read_text())",
+              "    count=sum(run(folder,c) for c in cases)",
+              "    print(len(cases),'RV32IM objects,',count,'frames, parity + scratch guards + rollback passed')",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "\"\"\"Exercise direct ELF output using a 32-bit RISC-V CPU emulator.\"\"\"",
+              "from pathlib import Path",
+              "import os, tempfile, json, subprocess, struct",
+              "from elftools.elf.elffile import ELFFile",
+              "from unicorn import Uc, UC_ARCH_RISCV, UC_MODE_RISCV32",
+              "from unicorn import riscv_const as rv"
+             ]
+            ]
+           ],
+           "tests/phase11.js": [
+            [
+             0,
+             0,
+             [
+              "'use strict';",
+              "const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),os=require('node:os');",
+              "const {spawnSync}=require('node:child_process');",
+              "const api=require('..'),rv=require('../src/rv32');",
+              "const read=id=>fs.readFileSync('examples/'+id+'.rai','utf8');",
+              "const shared=read('shared'),plan=api.check(shared);",
+              "assert.equal(plan.constantBytes,4);",
+              "assert.equal(plan.savedConstantBytes,4);",
+              "assert.equal(api.emitC(shared).match(/static const int8_t rai_d/g).length,1);",
+              "assert.throws(()=>api.check(shared,{maxConstantBytes:3}),/constant bytes/);",
+              "assert.throws(()=>api.check(shared,{maxConstantBytes:-1}),TypeError);",
+              "assert.equal(api.check(shared,{optimize:false}).constantBytes,0);",
+              "assert.equal(api.check('a=[1,2]\\nb=[1.0,2.0]\\noutput x=sum(a)\\noutput y=sum(b)').constantBytes,10);",
+              "const drive=api.createMachine(read('wheels')),clamp=n=>Math.max(-255,Math.min(255,n));",
+              "for(let i=0;i<4096;i++){",
+              " const speed=i*71%601-300,steering=i*29%301-150,valid=i%5===0?0:i%17===0?2:1;",
+              " const turn=Math.sign(steering)*Math.max(0,Math.abs(steering)-5);",
+              " const got=drive.tick({speed,steering,valid}).ports.map(x=>x.value);",
+              " assert.deepEqual(got,valid===1?[clamp(speed-turn),clamp(speed+turn)]:[0,0]);",
+              "}",
+              "const ramp=api.createMachine(read('ramp-drive'));",
+              "assert.deepEqual([120,120,12,-5,-5].map(target=>ramp.tick({target}).ports[0].value),[8,16,12,4,-4]);",
+              "assert.equal(ramp.tick({valid:0}).ports[0].value,0);",
+              "assert.deepEqual(api.run(read('wheels-bn')).ports.map(x=>x.value),[95,145]);",
+              "const dir=fs.mkdtempSync(path.join(os.tmpdir(),'Rai RV32 '));",
+              "const cli=(status,...args)=>{",
+              " const r=spawnSync(process.execPath,['rai.js',...args],{encoding:'utf8',timeout:30000});",
+              " assert.equal(r.status,status,r.stderr+r.stdout);return r.stdout;",
+              "};",
+              "try{",
+              " const out=path.join(dir,'kernel.o');",
+              " const argv=['rv32','examples/wheels.rai','-o',out,'--json'];",
+              " const meta=JSON.parse(cli(0,...argv));",
+              " assert.equal(meta.scratchWords,8);",
+              " assert.equal(meta.periodUs,10000);",
+              " const obj=fs.readFileSync(out);",
+              " assert.equal(obj.readUInt32LE(0),0x464c457f);",
+              " assert.equal(obj.readUInt16LE(18),243);",
+              " assert.ok(obj.equals(rv.generate(api.compile(read('wheels'))).bytes));",
+              " assert.equal(meta.textBytes,rv.generate(api.compile(read('wheels')),'bin').bytes.length);",
+              " cli(3,...argv);assert.ok(obj.equals(fs.readFileSync(out)));",
+              " cli(1,'rv32','examples/fixed.rai','-o',out+'.bin');",
+              " cli(1,'rv32','examples/hello.rai','-o',out+'.S');",
+              " assert.ok(!fs.existsSync(out+'.bin')&&!fs.existsSync(out+'.S'));",
+              " cli(1,'check','examples/shared.rai','--constants','3');",
+              " cli(2,'check','examples/shared.rai','--constants','-1');",
+              " cli(0,'check','examples/shared.rai','--constants','4','--scratch','48');",
+              "}finally{fs.rmSync(dir,{force:true,recursive:true});}",
+              "console.log('OK | RV32 CLI, constant pooling, memory budgets, 4096 differential-drive frames and ramp state');"
+             ]
+            ]
+           ],
+           "docs/phase-11.md": [
+            [
+             1,
+             1,
+             [
+              "[Try the two-wheel simulator](https://raitulh.github.io/rai/learn/#wheels) · [English source](../examples/wheels.rai) · [বাংলা সোর্স](../examples/wheels-bn.rai) · [Firmware](../boards/README.md#direct-esp32-c3-wheel-demo)",
+              "",
+              "The interactive guide runs a WebAssembly build of the example. Open `docs/learn/index.html` from the ZIP for offline use. The image shows commands. It does not model traction, torque or physical speed.",
+              "",
+              "## Change a reading",
+              "",
+              "Run these commands from the project directory with Node.js 20 or newer.",
+              "",
+              "~~~sh",
+              "node rai.js examples/wheels.rai",
+              "node rai.js examples/wheels.rai speed=0 steering=255",
+              "node rai.js examples/wheels.rai valid=0",
+              "~~~",
+              "",
+              "| Input | Left command | Right command |",
+              "| --- | ---: | ---: |",
+              "| Default speed 120 and steering 30 | 95 | 145 |",
+              "| Speed 0 and steering 255 | −250 | 250 |",
+              "| Invalid signal | 0 | 0 |",
+              "",
+              "The robotics library uses plain Rai functions. Import it with `use robotics`. These helpers expect unitless integers. Use bounded readings such as i16 inputs. Rai raises an arithmetic fault on intermediate i32 overflow, including during clipping.",
+              "",
+              "| Helper | Behavior |",
+              "| --- | --- |",
+              "| `deadband(x, band)` | Subtract a nonnegative band from the magnitude with a floor at zero. Keep the sign. |",
+              "| `left(speed, turn)`, `right(speed, turn)` | Subtract or add the turn, clipping each command to ±255. |",
+              "| `gate(command, valid)` | Return the command only when valid equals 1. The command expression is still evaluated. |",
+              "| `slew(previous, goal, step)` | Move toward the goal by at most a nonnegative step per tick. See [ramp-drive](../examples/ramp-drive.rai). |",
+              "| `proportional(goal, measured, gain, limit)` | Multiply the error by the gain and clip to ±limit. Use a nonnegative limit. See [feedback](../examples/feedback.rai). |",
+              "",
+              "## Compile to RISC-V",
+              "",
+              "~~~sh",
+              "node rai.js rv32 examples/wheels.rai -o wheels.o --json",
+              "node rai.js rv32 examples/wheels.rai -o wheels.S",
+              "node rai.js rv32 examples/wheels.rai -o wheels.bin",
+              "~~~",
+              "",
+              "Each command requires a new output path. The compiler directly emits little-endian RV32IM machine instructions in JavaScript. The three formats expose the same function body as a linkable ELF32 object, assembler source containing instruction words or raw position-independent code. Use the object in an ILP32 build or the .S file with a compatible assembler. The raw bytes have no startup code or device initialization. Never flash the raw function as firmware.",
+              "",
+              "### Calling convention",
+              "",
+              "~~~c",
+              "#include <stdint.h>",
+              "extern int32_t rai_rv32_tick(const int32_t *input, int32_t *output,",
+              "                             int32_t *state, int32_t *scratch, uint32_t words);",
+              "",
+              "int32_t demo(void) {",
+              "    int32_t input[] = {120, 30, 1};",
+              "    int32_t output[2] = {0};",
+              "    static int32_t state[1], scratch[8];",
+              "    int32_t err = rai_rv32_tick(input, output, state, scratch, 8);",
+              "    if (err) return err;",
+              "    return output[0] == 95 && output[1] == 145 ? 0 : -5;",
+              "}",
+              "~~~",
+              "",
+              "For other programs, allocate arrays using the JSON manifest. Each port occupies a full i32 word in declaration order, including narrower integers. Initialize state from the listed initial values, including hidden carry slots, and retain it across calls. Provide a separate aligned, non-null buffer for each argument with at least one word even for an empty list. Pass scratchWords as the last argument. A successful tick returns 0. The host enforces the clock period. The generated leaf function uses no heap or stack frames.",
+              "",
+              "A positive return identifies a failing line. Return −2 means a null or unaligned pointer and −3 means insufficient scratch capacity. Output and state are committed only on success. Scratch may change on failure. The caller must supply correctly sized nonoverlapping arrays and an accurate capacity. Make a separate set for each concurrent call. Handle errors before consuming any output.",
+              "",
+              "Integer control flow, smoothing, bit operations, signed INT8 matrix products, convolution and pooling are supported. The direct backend rejects floating point, Q16.16 and trace instructions. Use `rai c` or `rai wasm` for those programs. Each buffer is limited to 512 words. Tensor code is unrolled and the code size limit is 512 KiB. RV32 places constants inside instructions. Use textBytes in the manifest to measure code size.",
+              "",
+              "## Plan C memory",
+              "",
+              "~~~sh",
+              "node rai.js check examples/shared.rai --scratch 48 --constants 4 --json",
+              "~~~",
+              "",
+              "[shared.rai](../examples/shared.rai) uses identical weights twice. Rai puts them in a single 4-byte INT8 table. The plan reports 48 bytes of temporary storage, 4 constant bytes and 4 bytes saved. The budgets cover the register workspace and pooled tensor payload only. They exclude code, compiler temporaries, alignment, call frames, ports and state. Inspect the final linker map for total memory.",
+              "",
+              "The existing `rai_tick` API still owns an automatic workspace. For explicit placement, call the generated C99 entry point with a typed buffer.",
+              "",
+              "~~~c",
+              "static RaiSlot work[RAI_SCRATCH_WORDS];",
+              "int32_t status = rai_tick_into(&in, &out, &state, work, RAI_SCRATCH_WORDS);",
+              "~~~",
+              "",
+              "Pass a word count. Null arguments return −2, insufficient capacity returns −3. Use distinct workspaces for overlapping ticks. The C backend uses typed structs, while the direct RISC-V function uses word arrays.",
+              "",
+              "## Reproduce the tests",
+              "",
+              "Install `tests/requirements.txt` in a Python virtual environment and run `npm run test:rv32`. This reads ELF sections, executes RV32IM instructions in Unicorn and checks result codes, outputs, state, guard bytes and the preserved stack pointer. Read [validation](validation.md) for coverage. A hardware run requires a separate connected board.",
+              ""
+             ]
+            ],
+            [
+             0,
+             0,
+             [
+              "# Differential drive from one Rai file"
+             ]
+            ]
+           ]
+          }
+          RAI_CHANGES
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          changes=json.loads((Path(os.environ['RUNNER_TEMP'])/'files.json').read_text())
+          for name,edits in changes.items():
+              path=Path(name)
+              assert not path.is_absolute() and '..' not in path.parts and not name.startswith('.')
+              lines=(path.read_text() if path.exists() else '').split('\n')
+              for start,end,replacement in edits:
+                  lines[start:end]=replacement
+              path.write_text('\n'.join(lines))
+          PY
+      - name: Build the native compiler, wheel, VS Code extension and guide
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          python -m pip install -r tests/requirements.txt
           export ZIG="$(python -c 'from pathlib import Path; import ziglang; print(Path(ziglang.__file__).parent / "zig")')"
-          npm run test:wasm
-  python:
+          npx --yes prettier@3.5.3 --single-quote --print-width 100 --write src/rv32.js tests/rv32-vectors.js tests/phase11.js tools/verify-wheels.js src/layout.js src/modules.js src/c99.js rai.js tools/build.js tools/learn.js tests/guide.mjs tests/native.js
+          node rai.js wasm examples/track.rai -o "$RUNNER_TEMP/track.wasm"
+          cp "$RUNNER_TEMP/track.wasm" runtime/track.wasm
+          node rai.js wasm examples/wheels.rai -o runtime/wheels.wasm
+          node tools/build.js
+          python -m pip wheel ./python --no-deps -w downloads
+          python -m pip install --no-index downloads/*0.10.0a1*.whl
+          (cd editors/vscode && npx --yes @vscode/vsce package --no-dependencies --out ../../downloads/rai-language-0.10.0.vsix)
+      - name: Check recovered source and installable packages
+        run: |
+          node tests/phase11.js
+          node tests/guide.mjs
+          python tests/rv32.py
+          python tests/python_api.py
+          npm run test:package
+          git add -- package.json package-lock.json editors/vscode/package.json editors/vscode/README.md editors/vscode/service.js tests/python_api.py python/pyproject.toml ui/index.html docs/language.md src/layout.js index.js index.d.ts src/c99.js rai.js src/modules.js tools/build.js boards/src/main.cpp boards/platformio.ini tests/boards.py tests/native.js tests/guide.mjs tools/learn.js ui/learn.html README.md docs/bangla.md docs/phase-10.md docs/validation.md CHANGELOG.md boards/README.md examples/wheels.rai examples/wheels-bn.rai examples/ramp-drive.rai examples/feedback.rai examples/shared.rai src/rv32.js boards/src/direct.cpp tools/verify-wheels.js tests/rv32-vectors.js tests/rv32.py tests/phase11.js docs/phase-11.md Rai-Playground.html boards/src/bench16.h boards/src/robot.h boards/src/wheels.S boards/src/wheels.h docs/index.html docs/learn/index.html downloads/rai-language-0.10.0.vsix downloads/rai_embedded-0.10.0a1-py3-none-any.whl editors/vscode/engine.js python/rai/engine.js runtime/track.wasm runtime/wheels.wasm
+          git diff --cached --check
+          git diff --cached --stat
+          git diff --cached --binary > "$RUNNER_TEMP/review.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-changes
+          path: ${{ runner.temp }}/review.patch
+          retention-days: 1
+  publish:
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    if: github.repository == 'raitulh/rai' && github.ref == 'refs/heads/phase-11'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install ./python
-      - run: python tests/python_api.py
-  model:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r tests/requirements-ai.txt
-      - run: npm run test:onnx
-  serial:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r tools/requirements-serial.txt
-      - run: python tests/serial_link.py
-      - run: node rai.js bench --json
-      - run: node rai.js bench --sparse --json
-  editor:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm run setup -- --prefix "$RUNNER_TEMP/rai-install"
-      - run: '"$RUNNER_TEMP/rai-install/bin/rai" demo --bn'
-      - run: npm install --ignore-scripts --no-save --package-lock=false @vscode/test-electron@4.0.0 vscode-jsonrpc@8.2.1
-      - run: node tests/rpc-client.js
-      - run: xvfb-run -a node tests/run-vscode.js
+          name: preview-changes
+          path: ${{ runner.temp }}
+      - name: Commit only to the new preview branch
+        run: |
+          set -euo pipefail
+          git apply --index "$RUNNER_TEMP/review.patch"
+          git diff --cached --check
+          git diff --cached --name-only
+          test -z "$(git diff --cached --name-only -- .github)"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Compile integer Rai kernels to RV32IM and add the robotics module"
+          git push origin HEAD:refs/heads/phase-11

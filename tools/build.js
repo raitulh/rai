@@ -8,6 +8,8 @@ const examples = {};
 const pinned = [
   'track',
   'track-bn',
+  'edges',
+  'edges-bn',
   'ai',
   'ai-bn',
   'imported',
@@ -88,4 +90,6 @@ fs.writeFileSync('boards/src/robot.h', rai.emitSDK(examples.robot));
 console.log(entries.length + ' examples, standalone HTML and robot.h built');
 fs.writeFileSync('editors/vscode/engine.js', wrap + '\nmodule.exports=Rai;\n');
 fs.writeFileSync('docs/index.html', html);
+fs.copyFileSync('editors/vscode/engine.js', 'python/rai/engine.js');
 fs.writeFileSync('boards/src/bench16.h', rai.emitC(examples.bench16));
+require('./learn');

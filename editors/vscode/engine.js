@@ -1,4 +1,4 @@
-const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.8.0-alpha.1"};
+const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.9.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -667,6 +667,9 @@ const arity = new Map(
     bxor: 2,
     shl: 2,
     shr: 2,
+    conv1d: 3,
+    maxpool1d: 3,
+    transpose: 1,
     dense: 3,
     add_bias: 2,
     softmax: 1,
@@ -908,6 +911,39 @@ function compile(src, options = {}) {
       emit(at, id, r, args, { cost: (a.count || 1) * (id === 'half' ? 32 : 2) });
       return r;
     }
+    if (id === 'transpose') {
+      if (a.shape?.length !== 2) fail(at, 'transpose expects a matrix.');
+      const [rows, cols] = a.shape;
+      const r = alloc(at, a.type, '', [cols, rows]);
+      emit(at, id, r, [a], { rows, cols });
+      return r;
+    }
+    if (id === 'conv1d' || id === 'maxpool1d') {
+      if (a.shape?.length !== 1) fail(at, id + ' expects a vector.');
+      const conv = id === 'conv1d';
+      if (conv && (b.shape?.length !== 1 || b.type !== a.type))
+        fail(at, 'Use a kernel vector matching the signal type.');
+      function size(x, name) {
+        if (
+          x.type !== 'i32' ||
+          x.dim ||
+          !Number.isInteger(x.value) ||
+          x.value < 1 ||
+          x.value > 4096
+        )
+          fail(at, name + ' must be a constant integer from 1 to 4096.');
+        return x.value;
+      }
+      const width = conv ? b.count : size(b, 'Window'),
+        stride = size(args[2], 'Stride');
+      if (width > a.count) fail(at, 'Window exceeds the input length.');
+      const count = 1 + Math.floor((a.count - width) / stride);
+      const cost = count * width + (conv && a.type === 'i32' ? a.count + width : 0);
+      if (cost > 1000000) fail(at, 'Reduce the window size or increase the stride.');
+      const r = alloc(at, a.type, '', [count]);
+      emit(at, id, r, conv ? [a, b] : [a], { width, stride, cost });
+      return r;
+    }
     if (id === 'softmax') {
       if (a.shape?.length !== 1 || a.type !== 'f32') fail(at, 'softmax expects an f32 vector.');
       const r = alloc(at, 'f32', '', a.shape);
@@ -969,7 +1005,17 @@ function compile(src, options = {}) {
           (arity.has(id) &&
             (n.kind === 'fn' ||
               n.kind === 'struct' ||
-              !['half', 'dense', 'softmax', 'quantize', 'dequantize', 'add_bias'].includes(id))) ||
+              ![
+                'conv1d',
+                'transpose',
+                'maxpool1d',
+                'half',
+                'dense',
+                'softmax',
+                'quantize',
+                'dequantize',
+                'add_bias',
+              ].includes(id))) ||
           functions.has(id) ||
           imports.has(id) ||
           records.has(id) ||
@@ -1422,6 +1468,38 @@ function generateC(p, { sparse = true } = {}) {
           }
         });
         break;
+      case 'transpose':
+        loop(to.count, () =>
+          put(
+            lane(to, 'j') +
+              '=' +
+              lane(A, '(j%' + o.rows + 'U)*' + o.cols + 'U+j/' + o.rows + 'U') +
+              ';',
+          ),
+        );
+        break;
+      case 'conv1d':
+      case 'maxpool1d': {
+        const conv = op === 'conv1d',
+          fp = A.type === 'f32',
+          start = 'j*' + o.stride + 'U';
+        if (conv && !fp)
+          for (const x of [A, B])
+            if (constants[x.i] !== 'i8') loop(x.count, () => range(lane(x, 'j'), -128, 127));
+        loop(to.count, () => {
+          const x = lane(A, start + '+k');
+          put((fp ? 'float' : 'int32_t') + ' total=' + (conv ? '0' : lane(A, start)) + ';');
+          put('for(uint32_t k=' + (conv ? 0 : 1) + '; k<' + o.width + 'U; ++k){');
+          if (!conv) put('if(' + x + '>total)total=' + x + ';');
+          else if (fp) {
+            put('volatile float product=' + x + '*' + lane(B, 'k') + '; total+=product;');
+            guard(finite('total'));
+          } else put('total+=' + x + '*' + lane(B, 'k') + ';');
+          put('}');
+          put(lane(to, 'j') + '=total;');
+        });
+        break;
+      }
       case 'matmul': {
         const fp = A.type === 'f32';
         if (!fp) {
@@ -1763,6 +1841,30 @@ function simulate(p, overrides = {}, previous = {}, options = {}, visit) {
           r[dst + j] = fit(A.type === 'f32' ? f(value) : value, A.type, o);
         }
         break;
+      case 'transpose':
+        for (let i = 0; i < o.rows; i++)
+          for (let j = 0; j < o.cols; j++) r[dst + j * o.rows + i] = r[A.i + i * o.cols + j];
+        break;
+      case 'conv1d':
+      case 'maxpool1d': {
+        const conv = op === 'conv1d',
+          fp = A.type === 'f32';
+        if (conv && !fp)
+          for (const x of [A, B]) for (let i = 0; i < x.count; i++) fit(r[x.i + i], 'i8', o);
+        for (let j = 0; j < to.count; j++) {
+          const start = A.i + j * o.stride;
+          let acc = conv ? 0 : r[start];
+          for (let k = conv ? 0 : 1; k < o.width; k++) {
+            const x = r[start + k];
+            if (!conv) {
+              if (x > acc) acc = x;
+            } else if (fp) acc = fit(f(acc + f(x * r[B.i + k])), 'f32', o);
+            else acc += x * r[B.i + k];
+          }
+          r[dst + j] = acc;
+        }
+        break;
+      }
       case 'matmul':
         for (let i = 0; i < o.m; i++)
           for (let j = 0; j < o.cols; j++) {
@@ -1978,6 +2080,30 @@ function gradient(source, wrt, inputs = {}, options = {}) {
         break;
       case 'bias':
         for (let j = 0; j < A.count; j++) tangent[dst + j] = tangent[x + j] + tangent[y + j];
+        break;
+      case 'transpose':
+        for (let i = 0; i < o.rows; i++)
+          for (let j = 0; j < o.cols; j++)
+            tangent[dst + j * o.rows + i] = tangent[x + i * o.cols + j];
+        break;
+      case 'conv1d':
+        for (let j = 0; j < to.count; j++) {
+          let acc = 0;
+          for (let k = 0; k < o.width; k++) {
+            const a = x + j * o.stride + k,
+              b = y + k;
+            acc += tangent[a] * r[b] + r[a] * tangent[b];
+          }
+          tangent[dst + j] = acc;
+        }
+        break;
+      case 'maxpool1d':
+        for (let j = 0; j < to.count; j++) {
+          const start = x + j * o.stride;
+          let best = start;
+          for (let k = 1; k < o.width; k++) if (r[start + k] > r[best]) best = start + k;
+          tangent[dst + j] = tangent[best];
+        }
         break;
       case 'matmul':
         for (let i = 0; i < o.m; i++)

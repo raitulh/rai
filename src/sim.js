@@ -104,6 +104,30 @@ function simulate(p, overrides = {}, previous = {}, options = {}, visit) {
           r[dst + j] = fit(A.type === 'f32' ? f(value) : value, A.type, o);
         }
         break;
+      case 'transpose':
+        for (let i = 0; i < o.rows; i++)
+          for (let j = 0; j < o.cols; j++) r[dst + j * o.rows + i] = r[A.i + i * o.cols + j];
+        break;
+      case 'conv1d':
+      case 'maxpool1d': {
+        const conv = op === 'conv1d',
+          fp = A.type === 'f32';
+        if (conv && !fp)
+          for (const x of [A, B]) for (let i = 0; i < x.count; i++) fit(r[x.i + i], 'i8', o);
+        for (let j = 0; j < to.count; j++) {
+          const start = A.i + j * o.stride;
+          let acc = conv ? 0 : r[start];
+          for (let k = conv ? 0 : 1; k < o.width; k++) {
+            const x = r[start + k];
+            if (!conv) {
+              if (x > acc) acc = x;
+            } else if (fp) acc = fit(f(acc + f(x * r[B.i + k])), 'f32', o);
+            else acc += x * r[B.i + k];
+          }
+          r[dst + j] = acc;
+        }
+        break;
+      }
       case 'matmul':
         for (let i = 0; i < o.m; i++)
           for (let j = 0; j < o.cols; j++) {

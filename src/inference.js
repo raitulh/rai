@@ -71,6 +71,30 @@ function gradient(source, wrt, inputs = {}, options = {}) {
       case 'bias':
         for (let j = 0; j < A.count; j++) tangent[dst + j] = tangent[x + j] + tangent[y + j];
         break;
+      case 'transpose':
+        for (let i = 0; i < o.rows; i++)
+          for (let j = 0; j < o.cols; j++)
+            tangent[dst + j * o.rows + i] = tangent[x + i * o.cols + j];
+        break;
+      case 'conv1d':
+        for (let j = 0; j < to.count; j++) {
+          let acc = 0;
+          for (let k = 0; k < o.width; k++) {
+            const a = x + j * o.stride + k,
+              b = y + k;
+            acc += tangent[a] * r[b] + r[a] * tangent[b];
+          }
+          tangent[dst + j] = acc;
+        }
+        break;
+      case 'maxpool1d':
+        for (let j = 0; j < to.count; j++) {
+          const start = x + j * o.stride;
+          let best = start;
+          for (let k = 1; k < o.width; k++) if (r[start + k] > r[best]) best = start + k;
+          tangent[dst + j] = tangent[best];
+        }
+        break;
       case 'matmul':
         for (let i = 0; i < o.m; i++)
           for (let j = 0; j < o.cols; j++) {

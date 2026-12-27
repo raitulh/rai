@@ -1,4 +1,4 @@
-# Rai 0.8 alpha · Language reference
+# Rai 0.9 alpha · Language reference
 
 [Native tensor storage and benchmarks](phase-7.md) · [Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
 
@@ -98,3 +98,20 @@ Type names, built-ins and unit suffixes keep their English spelling.
 ## CLI
 
 Use `node rai.js --help` for commands. `run` accepts base-unit numeric overrides, `--frames` accepts a JSON array of 1 to 1,024 records up to 1 MiB. Frame batches share one machine, stop at the first error and cap total output and operations. `check` compiles without executing. `fmt` formats to stdout or a fresh path. `c` exports C. `build` invokes a local GCC-compatible compiler specified by `CC`. Output files must be new. `-` reads stdin. Use `--json` with run or check. Exit codes are 0 for success, 1 for language errors, 2 for usage and 3 for other failures.
+
+## Signal windows and transpose
+
+- `conv1d(x, kernel, stride)` slides a vector across a signal from left to right. It computes a dot product at each position. This is valid cross-correlation with no kernel reversal or padding. Use matching f32 vectors or integer vectors. Integer input and kernel values must all fit in signed INT8, even at unused positions. The integer result is i32.
+- `maxpool1d(x, width, stride)` keeps the maximum in each complete window. A tie routes the derivative through the first maximum.
+- `transpose(matrix)` swaps rows and columns of a rank-two tensor without changing element type.
+
+For both window operations, width cannot exceed the signal length. Window and stride arguments are unitless integer constants from 1 through 4096. The output length is `1 + floor((length - width) / stride)`. Incomplete windows are ignored. There is a compiler work limit of one million window elements per operation, including input and kernel validation for integer convolution.
+
+~~~rai
+x = [2, 2, 9, 5, 1, 1]
+delta = conv1d(x, [-1, 1], 1)
+peaks = maxpool1d(relu(delta), 2, 2)
+output rise = at(peaks, 0)
+~~~
+
+The differences are [0, 7, −4, −4, 0]. Pooling after ReLU gives [7, 0]. Find [more examples and host APIs](phase-10.md).

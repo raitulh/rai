@@ -36,6 +36,15 @@ try {
   run('install', '@rai/drive');
   assert.ok(JSON.parse(run('verify', '--json')).packages.every((x) => x.status === 'ok'));
   assert.ok(fs.existsSync(path.join(dir, 'editors/vscode/service.js')));
+  for (const item of [
+    'runtime/rai-wasm.mjs',
+    'runtime/track.wasm',
+    'docs/learn/index.html',
+    'python/rai/engine.js',
+    'python/rai/bridge.js',
+    'python/rai/__init__.py',
+  ])
+    assert.ok(fs.existsSync(path.join(dir, item)), item);
   console.log('OK | installed local tarball, module, CLI, offline HTML');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

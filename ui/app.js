@@ -32,6 +32,8 @@ const title = (k) =>
     'track-bn': 'বাংলা ফিল্টার',
     bench16: lang('INT8 · 16 channels', 'INT8 · ১৬ চ্যানেল'),
     imported: lang('Sensor classifier · ONNX', 'সেন্সর শ্রেণিবিন্যাস · ONNX'),
+    edges: 'Edge detector · INT8',
+    'edges-bn': 'প্রান্ত শনাক্তকরণ',
     ai: 'Dense + Softmax',
     'ai-bn': 'বাংলা শ্রেণিবিন্যাস',
     classifier: lang('INT8 classifier', 'INT8 শ্রেণিবিন্যাস'),
@@ -57,7 +59,7 @@ function paint() {
         el(
           'span',
           t.raw,
-          /^(half|softmax|quantize|dequantize|dense|add_bias|dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(
+          /^(conv1d|maxpool1d|transpose|half|softmax|quantize|dequantize|dense|add_bias|dot8|mac8|matmul|relu|argmax|sat8|sat_i8|f32|q16|raw|at|i32)$/.test(
             t.k,
           )
             ? 'fn'

@@ -1,4 +1,6 @@
-# Rai · 0.8 alpha
+# Rai · 0.9 alpha
+
+[**Try a live sensor filter**](https://raitulh.github.io/rai/learn/) · [Download ZIP](https://github.com/raitulh/rai/archive/refs/heads/phase-10.zip) · [Python and WebAssembly](docs/phase-10.md) · [বাংলা](docs/bangla.md)
 
 **Run a small neural network on a sensor stream.** Rai is an experimental language for embedded logic and integer or floating-point inference. Convert a supported ONNX model, explore the scores locally and compile the same program to C99.
 
@@ -8,13 +10,26 @@ scores = dense([x, 0.5], [[1.0, -1.0], [0.25, 1.0]], [0.0, 0.1])
 output prediction = argmax(softmax(scores))
 ~~~
 
-[Native streams, debugger and SDK](docs/phase-9.md) · [Packages and editors](docs/phase-8.md) · [VS Code extension](downloads/rai-language-0.8.0.vsix) · [Native benchmark](docs/phase-7.md) · [Serial inference](boards/README.md#serial-inference) · [AI guide](docs/phase-6.md) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md) · [Validation](docs/validation.md) · [Modules and native builds](docs/phase-5.md)
+[Native streams, debugger and SDK](docs/phase-9.md) · [Packages and editors](docs/phase-8.md) · [VS Code extension](downloads/rai-language-0.9.0.vsix) · [Native benchmark](docs/phase-7.md) · [Serial inference](boards/README.md#serial-inference) · [AI guide](docs/phase-6.md) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md) · [Validation](docs/validation.md) · [Modules and native builds](docs/phase-5.md)
 
 ## Your first minute
 
 Open **Rai-Playground.html** from the extracted folder. **Try AI** loads our converted ONNX model. Select **Right** and watch the class index switch to 2. Drag the left slider up to 1.0 and see the prediction change. Choose **বাংলা** to explore it in Bangla.
 
-The [public 0.3 playground](https://raitulh.github.io/rai/) remains on the main branch. Use the bundled HTML for the 0.8 preview.
+The [public 0.3 playground](https://raitulh.github.io/rai/) remains on the main branch. Use the bundled HTML for the 0.9 preview.
+
+## Run the same file from Python
+
+Install Node.js 20+ and Python 3.9+ and run `python -m pip install ./python` in the project directory.
+
+~~~python
+from rai import Machine
+
+with Machine.from_file("examples/track.rai") as m:
+    print([m.tick({"sample": x})["outputs"]["level"] for x in (80, 80, 80, 0)])
+~~~
+
+Expect `[20, 35, 46, 34]`. Open `docs/learn/index.html` to try the compiled WebAssembly version offline. Read the [API guide](docs/phase-10.md) to compile your own modules and try `conv1d`, `maxpool1d` and `transpose`.
 
 ## Follow a rover decision
 
@@ -122,7 +137,7 @@ scores = relu(matmul(weights, sensors))
 output direction = argmax(scores)
 ~~~
 
-[Explore 117 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
+[Explore 120 examples](examples) including [a two-layer network](examples/two-layer.rai), [a finite impulse response filter](examples/fir.rai), [Bengali loops](examples/bangla-loop.rai), [debouncing](examples/debounce.rai) and [fixed-point math](examples/fixed.rai).
 
 ## How it works
 
@@ -137,6 +152,6 @@ The tokenizer normalizes names, then the parser builds a syntax tree. The compil
 | [Validation](docs/validation.md) | Test coverage, benchmark method and limits |
 | [Contributing](CONTRIBUTING.md) | Report a bug, improve a lesson or add a test |
 
-**0.8.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
+**0.9.0-alpha.1** is a preview. APIs and numeric behavior can change. Board examples use synthetic readings and only write to serial. Hardware timing, physical robots and NPU acceleration are outside the verified scope. Review generated C, stack usage, drivers and fault handling for your own target.
 
 [Apache-2.0](LICENSE) · [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Open an issue](https://github.com/raitulh/rai/issues)

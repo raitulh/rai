@@ -1,0 +1,6 @@
+input peak: i8 = 9
+signal_values = [2, 2, peak, 5, 1, 1]
+edges = conv1d(signal_values, [-1, 1], 1)
+pooled = maxpool1d(relu(edges), 2, 2)
+output rise = at(pooled, 0)
+output strength = sum(pooled)

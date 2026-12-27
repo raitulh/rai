@@ -17,6 +17,9 @@ const arity = new Map(
     bxor: 2,
     shl: 2,
     shr: 2,
+    conv1d: 3,
+    maxpool1d: 3,
+    transpose: 1,
     dense: 3,
     add_bias: 2,
     softmax: 1,
@@ -258,6 +261,39 @@ function compile(src, options = {}) {
       emit(at, id, r, args, { cost: (a.count || 1) * (id === 'half' ? 32 : 2) });
       return r;
     }
+    if (id === 'transpose') {
+      if (a.shape?.length !== 2) fail(at, 'transpose expects a matrix.');
+      const [rows, cols] = a.shape;
+      const r = alloc(at, a.type, '', [cols, rows]);
+      emit(at, id, r, [a], { rows, cols });
+      return r;
+    }
+    if (id === 'conv1d' || id === 'maxpool1d') {
+      if (a.shape?.length !== 1) fail(at, id + ' expects a vector.');
+      const conv = id === 'conv1d';
+      if (conv && (b.shape?.length !== 1 || b.type !== a.type))
+        fail(at, 'Use a kernel vector matching the signal type.');
+      function size(x, name) {
+        if (
+          x.type !== 'i32' ||
+          x.dim ||
+          !Number.isInteger(x.value) ||
+          x.value < 1 ||
+          x.value > 4096
+        )
+          fail(at, name + ' must be a constant integer from 1 to 4096.');
+        return x.value;
+      }
+      const width = conv ? b.count : size(b, 'Window'),
+        stride = size(args[2], 'Stride');
+      if (width > a.count) fail(at, 'Window exceeds the input length.');
+      const count = 1 + Math.floor((a.count - width) / stride);
+      const cost = count * width + (conv && a.type === 'i32' ? a.count + width : 0);
+      if (cost > 1000000) fail(at, 'Reduce the window size or increase the stride.');
+      const r = alloc(at, a.type, '', [count]);
+      emit(at, id, r, conv ? [a, b] : [a], { width, stride, cost });
+      return r;
+    }
     if (id === 'softmax') {
       if (a.shape?.length !== 1 || a.type !== 'f32') fail(at, 'softmax expects an f32 vector.');
       const r = alloc(at, 'f32', '', a.shape);
@@ -319,7 +355,17 @@ function compile(src, options = {}) {
           (arity.has(id) &&
             (n.kind === 'fn' ||
               n.kind === 'struct' ||
-              !['half', 'dense', 'softmax', 'quantize', 'dequantize', 'add_bias'].includes(id))) ||
+              ![
+                'conv1d',
+                'transpose',
+                'maxpool1d',
+                'half',
+                'dense',
+                'softmax',
+                'quantize',
+                'dequantize',
+                'add_bias',
+              ].includes(id))) ||
           functions.has(id) ||
           imports.has(id) ||
           records.has(id) ||

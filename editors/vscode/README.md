@@ -4,7 +4,7 @@ Write embedded control or small inference programs in English or Bangla. This ex
 
 ## Install from the project ZIP
 
-In VS Code, open Extensions, choose **… → Install from VSIX…** and select `downloads/rai-language-0.8.0.vsix`. Open a file ending in .rai. The lower right corner should say **Rai**. If needed, use **Change Language Mode**.
+In VS Code, open Extensions, choose **… → Install from VSIX…** and select `downloads/rai-language-0.9.0.vsix`. Open a file ending in .rai. The lower right corner should say **Rai**. If needed, use **Change Language Mode**.
 
 ## First simulation
 

@@ -1,6 +1,6 @@
 #ifndef RAI_DEVICE_H
 #define RAI_DEVICE_H
-/* Rai 0.8.0-alpha.1. Q16.16 fields use signed raw integer storage. */
+/* Rai 0.9.0-alpha.1. Q16.16 fields use signed raw integer storage. */
 #define RAI_SCRATCH_BYTES 24UL
 #include <stdint.h>
 #include <float.h>

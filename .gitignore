@@ -9,3 +9,5 @@ __pycache__/
 .pio/
 
 .vscode-test/
+python/build/
+python/*.egg-info/

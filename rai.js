@@ -77,6 +77,7 @@ rai fmt FILE [NEW.rai]           Format to stdout or a new file
 rai ir FILE                      View instructions
 rai c FILE [NEW.c]               Emit C99
 rai grad FILE INPUT [key=value ...]    FP32 output derivatives
+rai wasm FILE -o NEW.wasm       Compile a browser or Node module with Zig
 rai wgsl FILE -o NEW.wgsl [INDEX]      Export a matrix kernel, starting at 0
 rai import MODEL.onnx -o NEW.rai   Convert a supported ONNX graph
 rai init [NAME]                  Create a package manifest and lock
@@ -184,6 +185,7 @@ Use - for stdin. Input overrides use base units.`,
     !file ||
     ![
       'wgsl',
+      'wasm',
       'grad',
       'object',
       'llvm',
@@ -251,6 +253,12 @@ Use - for stdin. Input overrides use base units.`,
       llvm,
       stream,
     });
+  }
+  if (cmd === 'wasm') {
+    if (rest.length !== 2 || rest[0] !== '-o' || !rest[1].endsWith('.wasm'))
+      usage('Use wasm FILE -o NEW.wasm.');
+    phase = 'wasm';
+    return write(rest[1], require('./src/wasm').wasm(rai.compile(src, options), info, strict));
   }
   if (cmd === 'wgsl') {
     const k = rest[2] ?? '0';

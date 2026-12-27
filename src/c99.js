@@ -289,6 +289,38 @@ function generateC(p, { sparse = true } = {}) {
           }
         });
         break;
+      case 'transpose':
+        loop(to.count, () =>
+          put(
+            lane(to, 'j') +
+              '=' +
+              lane(A, '(j%' + o.rows + 'U)*' + o.cols + 'U+j/' + o.rows + 'U') +
+              ';',
+          ),
+        );
+        break;
+      case 'conv1d':
+      case 'maxpool1d': {
+        const conv = op === 'conv1d',
+          fp = A.type === 'f32',
+          start = 'j*' + o.stride + 'U';
+        if (conv && !fp)
+          for (const x of [A, B])
+            if (constants[x.i] !== 'i8') loop(x.count, () => range(lane(x, 'j'), -128, 127));
+        loop(to.count, () => {
+          const x = lane(A, start + '+k');
+          put((fp ? 'float' : 'int32_t') + ' total=' + (conv ? '0' : lane(A, start)) + ';');
+          put('for(uint32_t k=' + (conv ? 0 : 1) + '; k<' + o.width + 'U; ++k){');
+          if (!conv) put('if(' + x + '>total)total=' + x + ';');
+          else if (fp) {
+            put('volatile float product=' + x + '*' + lane(B, 'k') + '; total+=product;');
+            guard(finite('total'));
+          } else put('total+=' + x + '*' + lane(B, 'k') + ';');
+          put('}');
+          put(lane(to, 'j') + '=total;');
+        });
+        break;
+      }
       case 'matmul': {
         const fp = A.type === 'f32';
         if (!fp) {

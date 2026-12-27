@@ -1,3 +1,11 @@
+# Rai 0.9.0-alpha.1
+
+- Drive stateful programs from Python 3.9+ using the bundled engine and Node.js 20+.
+- Compile programs with Zig to WebAssembly and run them with the ES module loader.
+- Add conv1d, maxpool1d and transpose, plus three examples including a Bangla edge detector.
+- Open the bilingual [interactive guide](https://raitulh.github.io/rai/learn/) online or from the extracted ZIP.
+- Review [API examples and limitations](docs/phase-10.md) before upgrading.
+
 # Rai 0.8.0-alpha.1
 
 - [Native sensor streams](docs/phase-9.md) keep state between numeric records with either host compiler route.

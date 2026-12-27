@@ -1,0 +1,2 @@
+# Clamp a signed control value to an unsigned byte.
+fn byte(x) => sat8(x)

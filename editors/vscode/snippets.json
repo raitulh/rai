@@ -1,11 +1,17 @@
 {
   "track": {
     "prefix": "rai-track",
-    "body": ["input sample = 80", "track level = sample over 4"]
+    "body": [
+      "input sample = 80",
+      "track level = sample over 4"
+    ]
   },
   "track-bn": {
     "prefix": "rai-track-bn",
-    "body": ["ইনপুট মান = ৮০", "মসৃণ ফল = মান ধাপে ৪"]
+    "body": [
+      "ইনপুট মান = ৮০",
+      "মসৃণ ফল = মান ধাপে ৪"
+    ]
   },
   "neuron": {
     "prefix": "rai-neuron",
@@ -49,7 +55,11 @@
   },
   "hello": {
     "prefix": "rai-hello",
-    "body": ["price = 25", "quantity = 4", "print price * quantity"]
+    "body": [
+      "price = 25",
+      "quantity = 4",
+      "print price * quantity"
+    ]
   },
   "rover": {
     "prefix": "rai-rover",
@@ -133,6 +143,14 @@
       "output binary16 = at(rounded, 0)",
       "output code: i8 = at(packed, 0)",
       "output restored = at(decoded, 0)"
+    ]
+  },
+  "distance-bn": {
+    "prefix": "rai-distance-bn",
+    "body": [
+      "ব্যবহার motion",
+      "ইনপুট দূরত্ব: u16 = ৪২cm",
+      "আউটপুট গতি = motion.duty(দূরত্ব, ১৫cm)"
     ]
   }
 }

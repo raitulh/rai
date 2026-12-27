@@ -14,6 +14,12 @@ The first full sweep covers all 65,536 possible distances times 256 gain values 
 
 Cross compilation uses Zig 0.14.1 as a C driver. The test compiles object files for Cortex-M4 Thumb, RV32IM, Wasm32, Linux x86-64, Windows x86-64 GNU and macOS AArch64. Unicorn executes the ARM and RISC-V kernels. Node executes WebAssembly. Each execution target compares 64 filter samples, 60 robot records, 60 modular rover records, 64 classifier inputs and 64 fixed-point values and 256 bench16 peak scores to reference results. The other targets have compile-only coverage. See [cross.py](../tests/cross.py).
 
+## Phase 8 checks
+
+`npm test` includes package installation, transitive dependencies, restore, update, removal, modified files, symbolic links, editor provider mocks and a real stdio language server subprocess. It covers fragmented frames, Bangla UTF-16 positions, unsaved imports and stale document versions.
+
+The separate CI editor job tests a clean CLI setup in a temporary prefix and runs `tests/rpc-client.js` against the Microsoft JSON-RPC client. It also runs `tests/run-vscode.js` in a VS Code extension development host under Xvfb. This host loads the extension source. To check the packaged artifact separately, install the bundled VSIX in a clean VS Code profile and follow the [first simulation](../editors/vscode/README.md#first-simulation).
+
 ## Phase 7 checks
 
 [Benchmark, sizes and methodology](phase-7.md) · [Serial validation](../boards/README.md#serial-inference)

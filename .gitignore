@@ -7,3 +7,5 @@ dist/
 *.exe
 __pycache__/
 .pio/
+
+.vscode-test/

@@ -8,6 +8,11 @@ const examples = {};
 const pinned = [
   'track',
   'track-bn',
+  'wheels',
+  'wheels-bn',
+  'ramp-drive',
+  'feedback',
+  'shared',
   'edges',
   'edges-bn',
   'ai',
@@ -93,3 +98,15 @@ fs.writeFileSync('docs/index.html', html);
 fs.copyFileSync('editors/vscode/engine.js', 'python/rai/engine.js');
 fs.writeFileSync('boards/src/bench16.h', rai.emitC(examples.bench16));
 require('./learn');
+const direct = rai.compile(examples.wheels);
+const kernel = require('../src/rv32').generate(direct, 'S').bytes;
+fs.writeFileSync('boards/src/wheels.S', '#ifdef RAI_DIRECT_RV32\n' + kernel + '#endif\n');
+fs.writeFileSync(
+  'boards/src/wheels.h',
+  [
+    '/* Generated from examples/wheels.rai. All buffers hold 32-bit words. */',
+    '#define WHEEL_SCRATCH_WORDS ' + direct.layout.words,
+    'extern "C" int32_t rai_rv32_tick(const int32_t*, int32_t*, int32_t*, int32_t*, uint32_t);',
+    '',
+  ].join('\n'),
+);

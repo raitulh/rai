@@ -13,15 +13,29 @@ article{min-width:0;padding-bottom:82px}h1,h2{line-height:1.2;letter-spacing:-.0
 .lab{background:#fafbff;border:1px solid var(--line);border-radius:14px;padding:18px 24px}.legend{gap:23px;font:600 14px system-ui}.legend span{display:inline-flex;align-items:center;gap:7px}.raw{color:var(--purple)}.filtered{color:var(--green)}.legend i{height:9px;width:9px;border-radius:50%;background:currentColor}.legend b{font:600 17px var(--mono)}.tick{margin-left:auto;font:13px var(--mono);color:var(--muted)}
 .plot{margin:19px 6px 19px 30px;height:162px;position:relative}.plot svg{display:block;width:100%;height:100%;overflow:visible}.axis{position:absolute;left:-31px;width:23px;text-align:right;font:12px var(--mono);color:var(--muted);transform:translateY(-50%)}.grid{stroke:#dfe4f0;stroke-width:1;vector-effect:non-scaling-stroke}.line{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.controls{padding-top:16px;border-top:1px solid var(--line)}.controls label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-size:14px;font-weight:600}.controls input{min-width:44px;flex:1;accent-color:var(--purple);cursor:pointer}.controls output{font:600 16px var(--mono);min-width:3ch;color:var(--purple)}.note{font-size:14px;margin-top:10px}.note:empty{display:none}section+section,footer{margin-top:42px;border-top:1px solid var(--line);padding-top:34px}footer{font-size:14px}html[lang=bn] :is(h1,h2,.eyebrow,aside small){letter-spacing:0;line-height:1.4}html[lang=bn] .legend{gap:12px}
 @media(max-width:850px){main{display:block;padding:0 22px}header>div{padding:0 22px;height:60px}aside{top:60px;background:white;z-index:2;margin:0 -22px 25px;border-bottom:1px solid var(--line)}aside small,aside .btn{display:none}nav{display:flex;padding:10px 17px;margin:0;overflow:auto;white-space:nowrap}nav a{padding:5px 10px;font-size:14px}html{scroll-padding-top:132px}.intro{font-size:16px}.lab{padding:16px}.controls{flex-wrap:wrap;gap:10px}.controls label{flex-basis:100%}.controls button{flex:1}.legend{gap:12px;flex-wrap:wrap}.tag{display:none}.plot{height:130px}pre{font-size:13px;padding:11px 15px 16px}.actions{gap:8px}.actions>*{padding:6px 10px}.tick{font-size:12px}.legend b{font-size:15px}}
+
+.drive{display:grid;grid-template-columns:minmax(220px,1fr) minmax(226px,1fr);align-items:center;gap:30px}
+.rover{display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:center;text-align:center;font-size:14px;font-weight:600}
+.rover b{display:block;font:700 22px/1.4 var(--mono)}
+.rover svg{width:100%;height:auto}
+.drive-controls{display:grid;gap:15px}
+.drive-controls label{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px}
+.drive-controls input{accent-color:var(--purple);margin:0}
+.drive-controls input[type=range]{flex:1;min-width:38px;width:88px}
+.drive-controls input[type=checkbox]{height:18px;width:18px}
+.drive-controls output{font:600 15px var(--mono);width:4ch;text-align:right}
+.drive-controls div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.drive-controls button{padding:6px 12px}
+@media(max-width:920px){.drive{grid-template-columns:1fr;gap:12px}.rover{max-width:320px;width:100%;margin:auto}.controls button{padding:8px 4px;white-space:nowrap}nav{scrollbar-width:none}nav::-webkit-scrollbar{display:none}}
 </style>
 <header><div><a class="brand" href="#start" aria-label="Rai"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5644da"/><path fill="white" d="M8 27V9h12a7 7 0 0 1 1 14l6 4h-8l-7-8h8a3 3 0 1 0 0-6h-8v14z"/></svg>Rai</a><span class="tag" data-bn="ব্যবহার নির্দেশিকা">Documentation</span>
-<div class="actions"><button id="language" lang="bn">বাংলা</button><a class="btn" href="https://github.com/raitulh/rai/tree/phase-10">GitHub ↗</a></div></div></header>
+<div class="actions"><button id="language" lang="bn">বাংলা</button><a class="btn" href="https://github.com/raitulh/rai/tree/phase-11">GitHub ↗</a></div></div></header>
 <main><aside><small data-bn="শুরু করো">Get started</small>
-<nav><a href="#start" class="active" data-bn="ফিল্টার চালাও">Live filter</a><a href="#install" data-bn="ইনস্টল">Installation</a><a href="#python">Python</a><a href="#wasm">WebAssembly</a><a href="#tensors" data-bn="টেনসর">Tensor operations</a></nav>
-<a class="btn" href="https://github.com/raitulh/rai/archive/refs/heads/phase-10.zip" data-bn="↓ ZIP ডাউনলোড">↓ Download ZIP</a></aside>
+<nav><a href="#start" class="active" data-bn="ফিল্টার চালাও">Live filter</a><a href="#wheels" data-bn="রোবট">Robot drive</a><a href="#install" data-bn="ইনস্টল">Installation</a><a href="#python">Python</a><a href="#wasm">WebAssembly</a><a href="#tensors" data-bn="টেনসর">Tensor operations</a></nav>
+<a class="btn" href="https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip" data-bn="↓ ZIP ডাউনলোড">↓ Download ZIP</a></aside>
 <article>
 <section id="start">
-<div class="eyebrow">Rai 0.9 alpha &nbsp; / &nbsp; WebAssembly</div>
+<div class="eyebrow">Rai 0.10 alpha &nbsp; / &nbsp; WebAssembly</div>
 <h1 data-bn="দুই লাইনে সেন্সর ফিল্টার">Filter a signal in two lines</h1>
 <p class="intro" data-bn="প্রতি ধাপে সেন্সরের নতুন মান আর আগের ফলের পার্থক্যের এক চতুর্থাংশ আগের ফলের সঙ্গে যোগ হয়। ব্রাউজারেই প্রোগ্রামটি চালিয়ে দেখো।">Each step moves the output a quarter of the way toward a new sensor reading. Run the compiled Rai program right here in your browser.</p>
 <div class="code"><div>track.rai</div><pre id="source">__PROGRAM__</pre></div>
@@ -34,13 +48,46 @@ article{min-width:0;padding-bottom:82px}h1,h2{line-height:1.2;letter-spacing:-.0
 <p role="alert" hidden id="fault" data-bn="WebAssembly চালু করা যায়নি। নিচে Python দিয়ে চালানোর নিয়ম দেখো।">WebAssembly could not start. Try the Python example below.</p></div>
 <p class="note" data-bn="আগে দেওয়া মানগুলো মুছে শুরু করতে রিসেট করো। ৮০ দিয়ে তিন ধাপ চালালে দেখবে ২০, ৩৫, ৪৬। এবার ০ দিয়ে চালালে পাবে ৩৪।">Reset the sample history. Run three steps at 80 to get 20, 35 and 46. Then set the input to 0 and step once to get 34.</p>
 </section>
+<section id="wheels">
+<h2 data-bn="দুই চাকার রোবট চালাও">Steer a two-wheel robot</h2>
+<p data-bn="বাঁক বাড়ালে বাম চাকার গতি কমে, ডান চাকার গতি বাড়ে। ঋণাত্মক মান মানে উল্টো দিকে ঘোরা। সেন্সরের সংকেত বন্ধ করে দেখো দুই চাকায় কী হয়।">Increase steering to slow the left wheel and speed up the right. Negative values reverse a wheel. Switch off the sensor signal to see what happens to both commands.</p>
+<div class="lab drive">
+<div class="rover" aria-live="polite">
+<span class="raw"><span data-bn="বাম">Left</span><b id="leftValue">–</b></span>
+<svg viewBox="0 0 144 176" aria-hidden="true">
+<path d="M16 88H128" stroke="#9ba3bf" stroke-width="12"/>
+<rect x="39" y="28" width="66" height="119" fill="#ebeef9" stroke="#b3bcd7" stroke-width="2" rx="22"/>
+<rect x="51" y="23" width="42" height="18" fill="#242a47" rx="8"/>
+<circle id="sensorLamp" cx="60" cy="32" r="4" fill="#62e8c7"/><circle cx="84" cy="32" r="4" fill="#9aa5c5"/>
+<rect x="49" y="66" width="46" height="48" rx="11" fill="#fff" stroke="#c6cce0"/>
+<path d="M61 94L72 82 83 94" stroke="#515b79" stroke-width="5" stroke-linejoin="round" fill="none"/>
+<rect x="7" y="61" width="22" height="54" rx="7" fill="#232943"/>
+<rect x="115" y="61" width="22" height="54" rx="7" fill="#232943"/>
+<path d="M18 88V88" id="leftBar" stroke="#887aff" stroke-width="10" stroke-linecap="round"/>
+<path d="M126 88V88" id="rightBar" stroke="#15b48b" stroke-width="10" stroke-linecap="round"/>
+<path d="M10 88H26M118 88H134" stroke="white" stroke-width="2"/>
+</svg>
+<span class="filtered"><span data-bn="ডান">Right</span><b id="rightValue">–</b></span>
+</div>
+<div class="drive-controls">
+<label><span data-bn="গতি">Speed</span><input id="speed" type="range" min="-255" max="255" value="120"><output id="speedNum" for="speed">120</output></label>
+<label><span data-bn="বাঁক">Steering</span><input id="steering" type="range" min="-255" max="255" value="30"><output id="steeringNum" for="steering">30</output></label>
+<div><label><input id="valid" type="checkbox" checked><span data-bn="সেন্সরের সংকেত">Sensor signal</span></label><button id="restore" data-bn="আগের মান">Restore</button></div>
+</div></div>
+<p id="wheelFault" role="alert" hidden data-bn="ডেমো চালু হয়নি। টার্মিনালে node rai.js examples/wheels.rai চালাও।">The demo could not start. Run node rai.js examples/wheels.rai in your terminal.</p>
+<p class="note" data-bn="এটি WebAssembly সিমুলেশন। বাঁক −৫ থেকে ৫ হলে রোবট সোজা চলে। গতি ও বাঁকের প্রাথমিক মানে দুই চাকার নির্দেশ ৯৫ ও ১৪৫।">This WebAssembly simulation ignores steering from −5 to 5. Initially the wheel commands are 95 and 145.</p>
+<div class="code"><div>wheels.rai</div><pre>__WHEEL_CODE__</pre></div>
+<p data-bn="Node.js ২০ বা নতুন সংস্করণ থাকলে প্রকল্পের ফোল্ডারে নিচের কমান্ড চালাও। এটি লিংক করার জন্য RISC-V অবজেক্ট তৈরি করে।">From the extracted folder, use Node.js 20+ to compile this program into a linkable RISC-V object.</p>
+<div class="code"><div>Terminal</div><pre>node rai.js rv32 examples/wheels.rai -o wheels.o --json</pre></div>
+<a href="https://github.com/raitulh/rai/blob/phase-11/docs/phase-11.md" data-bn="রোবট ও RISC-V গাইড পড়ো">Read the robotics and RISC-V guide</a>
+</section>
 <section id="install"><h2 data-bn="নিজের কম্পিউটারে চালাও">Run Rai locally</h2>
-<p><a href="https://github.com/raitulh/rai/archive/refs/heads/phase-10.zip" data-bn="প্রকল্পের ZIP ডাউনলোড করো">Download the project ZIP</a><span data-bn="। ZIP খুলে Rai-Playground.html ফাইল চালাও। টার্মিনালে চালাতে Node.js ২০ বা নতুন সংস্করণ লাগবে। প্রকল্পের ফোল্ডারে নিচের কমান্ড চালাও।">, extract it and open Rai-Playground.html for the offline editor. For the command line, install Node.js 20 or later and run this from the extracted folder.</span></p>
+<p><a href="https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip" data-bn="প্রকল্পের ZIP ডাউনলোড করো">Download the project ZIP</a><span data-bn="। ZIP খুলে Rai-Playground.html ফাইল চালাও। টার্মিনালে চালাতে Node.js ২০ বা নতুন সংস্করণ লাগবে। প্রকল্পের ফোল্ডারে নিচের কমান্ড চালাও।">, extract it and open Rai-Playground.html for the offline editor. For the command line, install Node.js 20 or later and run this from the extracted folder.</span></p>
 <div class="code"><div>Terminal</div><pre>node rai.js examples/track.rai</pre></div>
 <p data-bn="প্রথম ধাপে level এর মান ২০ দেখাবে।">The first step gives a level of 20.</p></section>
 <section id="python"><h2 data-bn="Python থেকে সেন্সরের মান পাঠাও">Stream readings from Python</h2>
 <p data-bn="Python ৩.৯ বা নতুন সংস্করণ এবং Node.js ২০ বা নতুন সংস্করণ লাগবে। একটি ভার্চুয়াল এনভায়রনমেন্টে প্যাকেজটি ইনস্টল করো।">Use Python 3.9+ and Node.js 20+. Install the bundled wheel in a virtual environment.</p>
-<div class="code"><div>Terminal</div><pre>python -m pip install downloads/rai_embedded-0.9.0a1-py3-none-any.whl</pre></div>
+<div class="code"><div>Terminal</div><pre>python -m pip install downloads/rai_embedded-0.10.0a1-py3-none-any.whl</pre></div>
 <div class="code"><div>Python</div><pre>from rai import Machine
 
 with Machine.from_file("examples/track.rai") as m:
@@ -61,8 +108,8 @@ console.log(filter.tick({ sample: 80 }).outputs.level)</pre></div>
 <p data-bn="conv1d পাশাপাশি দুটি মানের পার্থক্য বের করে। relu ঋণাত্মক মানগুলো শূন্য করে। maxpool1d প্রতি জোড়ার বড় মান রাখে। শেষে একা থাকা মানটি বাদ যায়।">Here conv1d takes differences between neighbors. Then relu clips negative changes to zero. Finally maxpool1d keeps the larger increase in each complete pair.</p>
 <div class="code"><div>edges.rai</div><pre>__EDGES__</pre></div>
 <p data-bn="২ থেকে ৯ হলে বৃদ্ধি ৭। শেষের অসম্পূর্ণ জোড়াটি বাদ যায়। ম্যাট্রিক্সের সারি ও কলাম বদলাতে transpose ব্যবহার করো।">The jump from 2 to 9 gives rise = 7. The last incomplete pair drops out. Use transpose to swap matrix rows and columns.</p>
-<a href="https://github.com/raitulh/rai/blob/phase-10/docs/phase-10.md" data-bn="পুরো API গাইড পড়ো ↗">Read the full API guide ↗</a></section>
-<footer>Rai 0.9.0-alpha.1 · Apache-2.0 · <span data-bn="পরীক্ষামূলক সংস্করণ। বাস্তব বোর্ডে পরীক্ষা বাকি।">Experimental release. Physical board testing is pending.</span></footer>
+<a href="https://github.com/raitulh/rai/blob/phase-11/docs/phase-10.md" data-bn="পুরো API গাইড পড়ো ↗">Read the full API guide ↗</a></section>
+<footer>Rai 0.10.0-alpha.1 · Apache-2.0 · <span data-bn="পরীক্ষামূলক সংস্করণ। বাস্তব বোর্ডে পরীক্ষা বাকি।">Experimental release. Physical board testing is pending.</span></footer>
 </article></main>
 <script type="module">
 /*RUNTIME*/
@@ -133,5 +180,21 @@ try {
   el('next').onclick=()=>tick(+sample.value);el('reset').onclick=reset;
   el('next').disabled=el('reset').disabled=false;
 } catch { el('fault').hidden=false; }
+try {
+  const drive=await loadRai(Uint8Array.from(atob('__WHEEL_MODULE__'),c=>c.charCodeAt(0)));
+  const speed=el('speed'),steering=el('steering'),valid=el('valid');
+  function driveStep(){
+    const result=drive.tick({speed:+speed.value,steering:+steering.value,valid:+valid.checked}).outputs;
+    el('speedNum').textContent=speed.value;el('steeringNum').textContent=steering.value;
+    el('sensorLamp').setAttribute('fill',valid.checked?'#62e8c7':'#ffc15a');
+    for(const [key,x] of [['left',18],['right',126]]){
+      el(key+'Value').textContent=result[key];
+      el(key+'Bar').setAttribute('d','M'+x+' 88 V'+(88-result[key]*80/255));
+    }
+  }
+  for(const control of [speed,steering,valid])control.oninput=driveStep;
+  el('restore').onclick=()=>{speed.value='120';steering.value='30';valid.checked=true;driveStep();};
+  driveStep();
+} catch {el('wheelFault').hidden=false;}
 </script>
 </html>

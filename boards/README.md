@@ -84,3 +84,22 @@ python tests/boards.py
 ### Wire format
 
 Use 115200 baud, 8N1, ASCII, LF endings and one outstanding request. Send a question mark followed by LF for the RAI7,16 greeting. A request starts with R followed by 38 uppercase hex digits representing a two-byte big-endian sequence, 16 two's-complement signed bytes and the XOR of the preceding 18 bytes. End with LF. A successful reply has five comma-separated fields R, sequence, label, peak and microseconds. Errors begin with E. The receiver discards an overlong line through its next LF. This protocol is for a local test bench.
+
+## Direct ESP32-C3 wheel demo
+
+From the checkout root, run the following with PlatformIO and the ESP32 toolchain available.
+
+~~~sh
+node tools/build.js
+pio run -d boards -e esp32-c3-direct
+~~~
+
+The build uses the generated `wheels.S` from [wheels.rai](../examples/wheels.rai). Its Arduino wrapper supplies synthetic readings at a requested 10 ms interval. It writes only to the serial port. The test hooks the clock and reporting boundary of the linked firmware while running the actual kernel instructions.
+
+For a physical check, use a dedicated compatible development board. Uploading firmware replaces its previous application. Confirm its identity and port first. To collect real output after uploading the PlatformIO project, capture at least 60 consecutive full lines at 115200 baud as plain CSV without a header or boot messages. Each row contains sequence, speed, steering, valid, left, right and status.
+
+~~~sh
+node tools/verify-wheels.js wheels.csv
+~~~
+
+The verifier checks the sequence, synthetic inputs, both outputs and status. It does not assert clock accuracy, motor behavior or electrical performance. To run `python tests/boards.py`, first build all five environments including esp32-c3-direct.

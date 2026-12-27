@@ -21,6 +21,7 @@ export interface Info {
   registers: number;
   scratchBytes: number;
   constantBytes: number;
+  savedConstantBytes: number;
   optimized: boolean;
   originalBytes: number;
   modules: string[];
@@ -33,6 +34,7 @@ export interface Options {
   optimize?: boolean;
   debug?: boolean;
   maxScratchBytes?: number;
+  maxConstantBytes?: number;
   modules?: Record<string, string>;
   loadModule?: (id: string) => string | undefined;
 }

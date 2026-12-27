@@ -49,7 +49,15 @@ const write = (f, data) =>
   f ? fs.writeFileSync(f, data, { flag: 'wx' }) : process.stdout.write(data);
 const sampleDir = path.join(__dirname, 'examples');
 function main() {
-  let maxScratchBytes;
+  let maxScratchBytes, maxConstantBytes;
+  const rom = args.indexOf('--constants');
+  if (rom >= 0) {
+    const limit = args[rom + 1];
+    if (!/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit)))
+      usage('Use --constants BYTES.');
+    maxConstantBytes = Number(limit);
+    args.splice(rom, 2);
+  }
   const mem = args.indexOf('--scratch');
   if (mem >= 0) {
     const limit = args[mem + 1];
@@ -77,6 +85,7 @@ rai fmt FILE [NEW.rai]           Format to stdout or a new file
 rai ir FILE                      View instructions
 rai c FILE [NEW.c]               Emit C99
 rai grad FILE INPUT [key=value ...]    FP32 output derivatives
+rai rv32 FILE -o NEW.o [--json]  Direct RV32IM kernel (.o, .S or .bin)
 rai wasm FILE -o NEW.wasm       Compile a browser or Node module with Zig
 rai wgsl FILE -o NEW.wgsl [INDEX]      Export a matrix kernel, starting at 0
 rai import MODEL.onnx -o NEW.rai   Convert a supported ONNX graph
@@ -94,6 +103,7 @@ rai sdk FILE [NEW.h]             Emit a C99 device adapter
 rai debug FILE [key=value ...] [--break LINE] [--interactive]
 rai debug FILE --frames FILE.json [--break LINE] [--json]
 --scratch BYTES                  Limit C register array bytes
+--constants BYTES                Limit pooled C tensor table bytes
 --no-opt                         Use the reference native tensor lowering
 rai bench [--llvm] [--json] [--sparse]      Compare native INT8 builds on this CPU
 rai doctor                       Check the environment
@@ -185,6 +195,7 @@ Use - for stdin. Input overrides use base units.`,
     !file ||
     ![
       'wgsl',
+      'rv32',
       'wasm',
       'grad',
       'object',
@@ -210,7 +221,13 @@ Use - for stdin. Input overrides use base units.`,
   }
   if (llvm && !['build', 'object', 'llvm'].includes(cmd)) usage('Use --llvm with build or object.');
   workspace = require('./src/project').project(file, read);
-  const options = { strict, optimize, maxScratchBytes, loadModule: workspace.loadModule };
+  const options = {
+    strict,
+    optimize,
+    maxScratchBytes,
+    maxConstantBytes,
+    loadModule: workspace.loadModule,
+  };
   phase = 'io';
   src = read(file);
   phase = 'compile';
@@ -242,7 +259,9 @@ Use - for stdin. Input overrides use base units.`,
             info.originalBytes +
             ') · ' +
             info.constantBytes +
-            ' bytes of direct constants',
+            ' bytes of direct constants · ' +
+            info.savedConstantBytes +
+            ' bytes shared',
     );
   if (cmd === 'ir') return console.log(JSON.stringify(rai.compile(src, options), null, 2));
   if (['build', 'llvm', 'object'].includes(cmd)) {
@@ -253,6 +272,31 @@ Use - for stdin. Input overrides use base units.`,
       llvm,
       stream,
     });
+  }
+  if (cmd === 'rv32') {
+    if (rest.length !== 2 || rest[0] !== '-o' || !/\.(o|S|bin)$/.test(rest[1]))
+      usage('Use rv32 FILE -o NEW.o, NEW.S or NEW.bin.');
+    phase = 'rv32';
+    const { textBytes, bytes } = require('./src/rv32').generate(
+      rai.compile(src, options),
+      path.extname(rest[1]).slice(1),
+    );
+    write(rest[1], bytes);
+    if (json)
+      console.log(
+        JSON.stringify({
+          ok: true,
+          arch: 'rv32im',
+          symbol: 'rai_rv32_tick',
+          textBytes,
+          scratchWords: info.scratchBytes / 4,
+          inputs: info.inputs,
+          outputs: info.outputs,
+          states: info.states,
+          periodUs: info.periodUs,
+        }),
+      );
+    return;
   }
   if (cmd === 'wasm') {
     if (rest.length !== 2 || rest[0] !== '-o' || !rest[1].endsWith('.wasm'))

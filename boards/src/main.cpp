@@ -1,4 +1,4 @@
-#ifndef RAI_SERIAL_AI
+#if !defined(RAI_SERIAL_AI) && !defined(RAI_DIRECT_RV32)
 // Serial bench demonstration. No actuator or GPIO writes.
 #include <Arduino.h>
 #include "robot.h"

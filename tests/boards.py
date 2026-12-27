@@ -55,6 +55,8 @@ def validate(board, folder, ai=False):
     vm.mem_map(0x10000000, 0x11000)
     vm.reg_write(sp, 0x10010000)
     loop = syms["loop" if stm else "_Z4loopv"]
+    if board == 'esp32-c3-direct':
+        return wheels(vm,syms,loop,pc,sp,lr,folder)
     if ai:
         return serial_ai(vm, syms, loop, board, r0, pc, sp, lr)
     out = []
@@ -98,6 +100,37 @@ def validate(board, folder, ai=False):
         "240 polls, 60 emitted rows, 180 early polls, counter wrap passed",
         flush=True,
     )
+
+
+def wheels(vm,syms,loop,pc,sp,lr,folder):
+    import struct
+    rows=[]
+    calls=0
+    def trap(vm,addr,size,name):
+        nonlocal calls
+        if name=="rai_rv32_tick":
+            calls+=1
+            return
+        if name=="micros":
+            vm.reg_write(rv.UC_RISCV_REG_A0,now)
+        else:
+            regs=[vm.reg_read(rv.UC_RISCV_REG_A0+i) for i in range(4)]
+            ins=struct.unpack("<iii",vm.mem_read(regs[1],12))
+            outs=struct.unpack("<ii",vm.mem_read(regs[2],8))
+            rows.append(",".join(map(str,[regs[0],*ins,*outs,regs[3]])))
+        vm.reg_write(pc,vm.reg_read(lr))
+    for name in ("rai_report","micros","rai_rv32_tick"):
+        vm.hook_add(u.UC_HOOK_CODE,trap,user_data=name,begin=syms[name],end=syms[name])
+    for i in range(1024):
+        now=(0xffff0000+i*2500)&0xffffffff
+        vm.reg_write(lr,0x10010000)
+        vm.emu_start(loop,0x10010000,count=4096)
+        assert vm.reg_read(pc)==vm.reg_read(sp)==0x10010000
+        assert calls==len(rows)==i//4+1
+    report=Path(folder)/'wheels.csv'
+    report.write_text("\n".join(rows)+"\n")
+    subprocess.run(["node","tools/verify-wheels.js",str(report)],check=True)
+    print("esp32-c3-direct: 1024 polls, 256 native calls, 768 early returns, synthetic clock wrap")
 
 
 def serial_ai(vm, syms, loop, board, r0, pc, sp, lr):
@@ -164,3 +197,4 @@ if __name__ == "__main__":
         for target in ("stm32f4", "esp32-c3"):
             validate(target, folder)
             validate(target, folder, ai=True)
+        validate("esp32-c3-direct",folder)

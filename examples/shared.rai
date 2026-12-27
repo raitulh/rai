@@ -1,0 +1,4 @@
+input a: i8 = 9
+input b: i8 = 3
+output first = dot8([a, b, 1, 0], [2, -3, 4, 1])
+output second = dot8([b, a, 0, 1], [2, -3, 4, 1])

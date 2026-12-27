@@ -1,6 +1,6 @@
 # One filter in Python and WebAssembly
 
-[Run the filter in a browser](https://raitulh.github.io/rai/learn/) or open `docs/learn/index.html` from the [source ZIP](https://github.com/raitulh/rai/archive/refs/heads/phase-10.zip). The guide embeds the compiled module and its runtime. No network connection is needed to run the filter.
+[Run the filter in a browser](https://raitulh.github.io/rai/learn/) or open `docs/learn/index.html` from the [source ZIP](https://github.com/raitulh/rai/archive/refs/heads/phase-11.zip). The guide embeds the compiled module and its runtime. No network connection is needed to run the filter.
 
 All commands below start in the extracted project directory. The examples use Node.js 20 or newer.
 
@@ -16,7 +16,7 @@ The filter starts at zero. Each tick adds one quarter of the difference between 
 Install the local wheel in a virtual environment. You can also build from source with `python -m pip install ./python`.
 
 ~~~sh
-python -m pip install downloads/rai_embedded-0.9.0a1-py3-none-any.whl
+python -m pip install downloads/rai_embedded-0.10.0a1-py3-none-any.whl
 ~~~
 
 ~~~python

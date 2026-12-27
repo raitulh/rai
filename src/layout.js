@@ -9,14 +9,36 @@ function layout(p, options) {
   // register for the VM and debugger, but omit it from native live intervals.
   const optimized = options.optimize !== false;
   const constants = Object.create(null);
-  let constantBytes = 0;
+  const owners = Object.create(null),
+    pool = new Map();
+  let constantBytes = 0,
+    savedConstantBytes = 0;
   if (optimized)
     for (const op of p.ops) {
       if (op.op !== 'data') continue;
       const compact = op.to.type === 'i32' && op.values.every((x) => x >= -128 && x <= 127);
       constants[op.to.i] = compact ? 'i8' : op.to.type;
-      constantBytes += op.to.count * (compact ? 1 : 4);
+      // Consumers carry the shape. Identical typed tables share storage.
+      const key =
+        constants[op.to.i] + ':' + op.values.map((x) => (Object.is(x, -0) ? '-0' : x)).join(',');
+      const bytes = op.to.count * (compact ? 1 : 4);
+      if (pool.has(key)) savedConstantBytes += bytes;
+      else {
+        pool.set(key, op.to.i);
+        constantBytes += bytes;
+      }
+      owners[op.to.i] = pool.get(key);
     }
+  const cap = options.maxConstantBytes;
+  if (cap !== undefined) {
+    if (!Number.isSafeInteger(cap) || cap < 0)
+      throw new TypeError('Use a non-negative integer constant budget.');
+    if (constantBytes > cap)
+      fail(
+        { line: 1, column: 1 },
+        'Kernel needs ' + constantBytes + ' constant bytes. Budget is ' + cap + '.',
+      );
+  }
   const ranges = new Map(),
     loops = [];
   function touch(r, pc) {
@@ -83,6 +105,8 @@ function layout(p, options) {
     scratchBytes,
     constants,
     constantBytes,
+    owners,
+    savedConstantBytes,
     optimized,
     originalBytes: Math.max(1, p.regs) * 4,
   };

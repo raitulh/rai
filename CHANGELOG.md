@@ -1,3 +1,10 @@
+# Rai 0.10.0-alpha.1
+
+- Compile integer controls and small INT8 programs directly to RV32IM with `rai rv32`.
+- Set a C tensor constant budget with `--constants` and provide your own workspace with `rai_tick_into`.
+- Mix signed wheel commands with the robotics module and explore the [live controller](https://raitulh.github.io/rai/learn/#wheels).
+- Build a fifth firmware configuration for an ESP32-C3 serial bench. Read the [ABI and testing notes](docs/phase-11.md).
+
 # Rai 0.9.0-alpha.1
 
 - Drive stateful programs from Python 3.9+ using the bundled engine and Node.js 20+.

@@ -1,4 +1,4 @@
-const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.9.0-alpha.1"};
+const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.10.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -358,14 +358,36 @@ function layout(p, options) {
   // register for the VM and debugger, but omit it from native live intervals.
   const optimized = options.optimize !== false;
   const constants = Object.create(null);
-  let constantBytes = 0;
+  const owners = Object.create(null),
+    pool = new Map();
+  let constantBytes = 0,
+    savedConstantBytes = 0;
   if (optimized)
     for (const op of p.ops) {
       if (op.op !== 'data') continue;
       const compact = op.to.type === 'i32' && op.values.every((x) => x >= -128 && x <= 127);
       constants[op.to.i] = compact ? 'i8' : op.to.type;
-      constantBytes += op.to.count * (compact ? 1 : 4);
+      // Consumers carry the shape. Identical typed tables share storage.
+      const key =
+        constants[op.to.i] + ':' + op.values.map((x) => (Object.is(x, -0) ? '-0' : x)).join(',');
+      const bytes = op.to.count * (compact ? 1 : 4);
+      if (pool.has(key)) savedConstantBytes += bytes;
+      else {
+        pool.set(key, op.to.i);
+        constantBytes += bytes;
+      }
+      owners[op.to.i] = pool.get(key);
     }
+  const cap = options.maxConstantBytes;
+  if (cap !== undefined) {
+    if (!Number.isSafeInteger(cap) || cap < 0)
+      throw new TypeError('Use a non-negative integer constant budget.');
+    if (constantBytes > cap)
+      fail(
+        { line: 1, column: 1 },
+        'Kernel needs ' + constantBytes + ' constant bytes. Budget is ' + cap + '.',
+      );
+  }
   const ranges = new Map(),
     loops = [];
   function touch(r, pc) {
@@ -432,6 +454,8 @@ function layout(p, options) {
     scratchBytes,
     constants,
     constantBytes,
+    owners,
+    savedConstantBytes,
     optimized,
     originalBytes: Math.max(1, p.regs) * 4,
   };
@@ -444,6 +468,16 @@ mods["./modules"] = (module,require)=>{
 const { parse, fail, RaiError } = require('./parser');
 // These functions use the same parser and type checks as project code.
 const library = Object.freeze({
+  robotics:
+    [
+      'use signal',
+      'fn deadband(x, band) => relu(x - band) - relu(-x - band)',
+      'fn slew(previous, goal, step) => previous + signal.clip(goal - previous, -step, step)',
+      'fn left(speed, turn) => signal.clip(speed - turn, -255, 255)',
+      'fn right(speed, turn) => signal.clip(speed + turn, -255, 255)',
+      'fn gate(command, valid) => (valid == 1) * command',
+      'fn proportional(goal, measured, gain, limit) => signal.clip((goal - measured) * gain, -limit, limit)',
+    ].join('\n') + '\n',
   motion:
     'fn duty(clearance, stop) => sat8(raw(clearance - stop) / 2)\nfn enabled(valid, pwm) => (valid == 1) * pwm\n',
   signal:
@@ -1197,6 +1231,8 @@ function generateC(p, { sparse = true } = {}) {
       require('./package.json').version +
       '. Q16.16 fields use signed raw integer storage. */',
     '#define RAI_SCRATCH_BYTES ' + p.layout.scratchBytes + 'UL',
+    '#define RAI_CONSTANT_BYTES ' + p.layout.constantBytes + 'UL',
+    '#define RAI_SCRATCH_WORDS ' + p.layout.words + 'UL',
     '#include <stdint.h>',
     '#include <float.h>',
     '#ifndef RAI_TRACE',
@@ -1245,18 +1281,24 @@ function generateC(p, { sparse = true } = {}) {
         (list.map((x) => lit(x.value, x.type)).join(', ') || 0) +
         ' }',
     );
-  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
-  put('if (!in || !out || !state) return -2;');
-  put('RaiSlot r[' + p.layout.words + '];');
-  put('typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];');
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state);');
+  line(
+    'int32_t rai_tick_into(const RaiInputs *in, RaiOutputs *out, RaiState *state, RaiSlot *r, uint32_t words) {',
+  );
+  put('if (!in || !out || !state || !r) return -2;');
+  put('if (words < RAI_SCRATCH_WORDS) return -3;');
+  put(
+    'typedef char RaiStorageCheck[sizeof(RaiSlot)*RAI_SCRATCH_WORDS==RAI_SCRATCH_BYTES ? 1 : -1];',
+  );
   put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const { constants, optimized } = p.layout;
+  const { constants, owners, optimized } = p.layout;
   const data = new Map();
   for (const o of p.ops) {
     if (o.op !== 'data' || !constants[o.to.i]) continue;
     data.set(o.to.i, o.values);
+    if (owners[o.to.i] !== o.to.i) continue;
     put(
       'static const ' +
         ctypes[constants[o.to.i]] +
@@ -1270,11 +1312,11 @@ function generateC(p, { sparse = true } = {}) {
   }
   const ref = (x) =>
     constants[x.i]
-      ? 'rai_d' + x.i + '[0]'
+      ? 'rai_d' + owners[x.i] + '[0]'
       : 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
   const lane = (x, i) =>
     constants[x.i]
-      ? 'rai_d' + x.i + '[' + i + ']'
+      ? 'rai_d' + owners[x.i] + '[' + i + ']'
       : 'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
@@ -1648,6 +1690,10 @@ function generateC(p, { sparse = true } = {}) {
       put(name + '->' + cname(x, i) + ' = (' + ctypes[x.type] + ')' + ref(x.r) + ';'),
     );
   put('return 0;');
+  line('}');
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
+  put('RaiSlot scratch[RAI_SCRATCH_WORDS];');
+  put('return rai_tick_into(in, out, state, scratch, RAI_SCRATCH_WORDS);');
   line('}');
   line(
     'int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }',
@@ -2203,6 +2249,7 @@ function check(src, opts) {
     modules: p.modules,
     scratchBytes: p.layout.scratchBytes,
     constantBytes: p.layout.constantBytes,
+    savedConstantBytes: p.layout.savedConstantBytes,
     optimized: p.layout.optimized,
     originalBytes: p.layout.originalBytes,
     periodUs: p.periodUs,

@@ -1,0 +1,10 @@
+use robotics
+
+input speed: i16 = 120
+input steering: i16 = 30
+input valid: u8 = 1
+every 10ms {
+    turn = robotics.deadband(steering, 5)
+    output left: i16 = robotics.gate(robotics.left(speed, turn), valid)
+    output right: i16 = robotics.gate(robotics.right(speed, turn), valid)
+}

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class PythonAPI(unittest.TestCase):
     def test_state(self):
         with Machine.from_file(ROOT / "examples/track.rai", strict=True) as m:
-            self.assertEqual(m.info["version"], "0.9.0-alpha.1")
+            self.assertEqual(m.info["version"], "0.10.0-alpha.1")
             self.assertEqual(m.preview({"sample": 80})["outputs"], {"level": 20})
             self.assertEqual(m.snapshot(), {"level": 0})
             got = [m.tick({"sample": x})["outputs"]["level"] for x in (80, 80, 80, 0)]

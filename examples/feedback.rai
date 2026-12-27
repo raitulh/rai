@@ -1,0 +1,7 @@
+use robotics
+
+input target: i16 = 150
+input measured: i16 = 121
+input valid: u8 = 1
+effort = robotics.proportional(target, measured, 3, 100)
+output command: i16 = robotics.gate(effort, valid)

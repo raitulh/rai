@@ -2,6 +2,16 @@
 const { parse, fail, RaiError } = require('./parser');
 // These functions use the same parser and type checks as project code.
 const library = Object.freeze({
+  robotics:
+    [
+      'use signal',
+      'fn deadband(x, band) => relu(x - band) - relu(-x - band)',
+      'fn slew(previous, goal, step) => previous + signal.clip(goal - previous, -step, step)',
+      'fn left(speed, turn) => signal.clip(speed - turn, -255, 255)',
+      'fn right(speed, turn) => signal.clip(speed + turn, -255, 255)',
+      'fn gate(command, valid) => (valid == 1) * command',
+      'fn proportional(goal, measured, gain, limit) => signal.clip((goal - measured) * gain, -limit, limit)',
+    ].join('\n') + '\n',
   motion:
     'fn duty(clearance, stop) => sat8(raw(clearance - stop) / 2)\nfn enabled(valid, pwm) => (valid == 1) * pwm\n',
   signal:

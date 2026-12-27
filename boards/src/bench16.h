@@ -1,5 +1,7 @@
-/* Rai 0.9.0-alpha.1. Q16.16 fields use signed raw integer storage. */
+/* Rai 0.10.0-alpha.1. Q16.16 fields use signed raw integer storage. */
 #define RAI_SCRATCH_BYTES 128UL
+#define RAI_CONSTANT_BYTES 256UL
+#define RAI_SCRATCH_WORDS 32UL
 #include <stdint.h>
 #include <float.h>
 #ifndef RAI_TRACE
@@ -37,10 +39,11 @@ typedef struct {
 } RaiState;
 #define RAI_DEFAULT_INPUTS { -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7 }
 #define RAI_DEFAULT_STATE { 0 }
-int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
-    if (!in || !out || !state) return -2;
-    RaiSlot r[32];
-    typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];
+int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state);
+int32_t rai_tick_into(const RaiInputs *in, RaiOutputs *out, RaiState *state, RaiSlot *r, uint32_t words) {
+    if (!in || !out || !state || !r) return -2;
+    if (words < RAI_SCRATCH_WORDS) return -3;
+    typedef char RaiStorageCheck[sizeof(RaiSlot)*RAI_SCRATCH_WORDS==RAI_SCRATCH_BYTES ? 1 : -1];
     (void)sizeof(RaiStorageCheck);
     int64_t w=0; uint32_t fuel=1000000UL;
     (void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;
@@ -179,5 +182,9 @@ int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
     out->p0_label = (int32_t)r[17].i;
     out->p1_peak = (int32_t)r[0].i;
     return 0;
+}
+int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
+    RaiSlot scratch[RAI_SCRATCH_WORDS];
+    return rai_tick_into(in, out, state, scratch, RAI_SCRATCH_WORDS);
 }
 int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }

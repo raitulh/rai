@@ -18,6 +18,8 @@ function generateC(p, { sparse = true } = {}) {
       require('../package.json').version +
       '. Q16.16 fields use signed raw integer storage. */',
     '#define RAI_SCRATCH_BYTES ' + p.layout.scratchBytes + 'UL',
+    '#define RAI_CONSTANT_BYTES ' + p.layout.constantBytes + 'UL',
+    '#define RAI_SCRATCH_WORDS ' + p.layout.words + 'UL',
     '#include <stdint.h>',
     '#include <float.h>',
     '#ifndef RAI_TRACE',
@@ -66,18 +68,24 @@ function generateC(p, { sparse = true } = {}) {
         (list.map((x) => lit(x.value, x.type)).join(', ') || 0) +
         ' }',
     );
-  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
-  put('if (!in || !out || !state) return -2;');
-  put('RaiSlot r[' + p.layout.words + '];');
-  put('typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];');
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state);');
+  line(
+    'int32_t rai_tick_into(const RaiInputs *in, RaiOutputs *out, RaiState *state, RaiSlot *r, uint32_t words) {',
+  );
+  put('if (!in || !out || !state || !r) return -2;');
+  put('if (words < RAI_SCRATCH_WORDS) return -3;');
+  put(
+    'typedef char RaiStorageCheck[sizeof(RaiSlot)*RAI_SCRATCH_WORDS==RAI_SCRATCH_BYTES ? 1 : -1];',
+  );
   put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const { constants, optimized } = p.layout;
+  const { constants, owners, optimized } = p.layout;
   const data = new Map();
   for (const o of p.ops) {
     if (o.op !== 'data' || !constants[o.to.i]) continue;
     data.set(o.to.i, o.values);
+    if (owners[o.to.i] !== o.to.i) continue;
     put(
       'static const ' +
         ctypes[constants[o.to.i]] +
@@ -91,11 +99,11 @@ function generateC(p, { sparse = true } = {}) {
   }
   const ref = (x) =>
     constants[x.i]
-      ? 'rai_d' + x.i + '[0]'
+      ? 'rai_d' + owners[x.i] + '[0]'
       : 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
   const lane = (x, i) =>
     constants[x.i]
-      ? 'rai_d' + x.i + '[' + i + ']'
+      ? 'rai_d' + owners[x.i] + '[' + i + ']'
       : 'r[' + p.layout.slot[x.i] + '+(' + i + ')].' + (x.type === 'f32' ? 'f' : 'i');
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
@@ -469,6 +477,10 @@ function generateC(p, { sparse = true } = {}) {
       put(name + '->' + cname(x, i) + ' = (' + ctypes[x.type] + ')' + ref(x.r) + ';'),
     );
   put('return 0;');
+  line('}');
+  line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
+  put('RaiSlot scratch[RAI_SCRATCH_WORDS];');
+  put('return rai_tick_into(in, out, state, scratch, RAI_SCRATCH_WORDS);');
   line('}');
   line(
     'int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAULT_STATE; return rai_tick(in, out, &s); }',

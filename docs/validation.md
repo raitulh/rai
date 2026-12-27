@@ -4,7 +4,7 @@ The preview is intended for learning and bench experimentation. No board, physic
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | 120 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |
+| `npm test` | 125 example programs, formatting, 55 invalid sources, 2,000 seeded parser inputs, 7 matrix sizes from 1 through 64, strict inputs, short circuits, rollback, timing and CLI |
 | `npm run test:c` | GCC-compatible C99 builds of every example, named outputs compared with the simulator at defaults, two exhaustive finite input sweeps and additional edge cases |
 | `npm run test:package` | Fresh offline npm install, CLI and module invocation and editor bytes |
 | `python tests/cross.py` | Fourteen kernels on six compilation targets, plus linked CPU replay of seven kernels on three targets |
@@ -14,11 +14,17 @@ The first full sweep covers all 65,536 possible distances times 256 gain values 
 
 Cross compilation uses Zig 0.14.1 as a C driver. The test compiles object files for Cortex-M4 Thumb, RV32IM, Wasm32, Linux x86-64, Windows x86-64 GNU and macOS AArch64. Unicorn executes the ARM and RISC-V kernels. Node executes WebAssembly. Each execution target compares 64 filter samples, 60 robot records, 60 modular rover records, 64 classifier inputs and 64 fixed-point values and 256 peak scores each for bench16 and sparse16 to reference results. The other targets have compile-only coverage. See [cross.py](../tests/cross.py).
 
+## Phase 11 checks
+
+- `node tests/phase11.js` checks 4,096 wheel inputs against independent equations, a stateful ramp, CLI errors, table sharing and memory limits. The C tests also check undersized and null workspace handling.
+- `npm run test:rv32` runs 97 supported examples plus 24 targeted cases as 121 ELF objects. The 4,707 frames include arithmetic limits, signed division, zero checks, loops, invalid port values, smoothing with carry and rollback. The remaining 28 examples exercise unsupported types or traces and must fail compilation on this target.
+- The ESP32-C3 direct build runs 1,024 emulated polls including a synthetic clock wrap. It must invoke the direct kernel 256 times with 768 early returns. The verifier compares the generated commands with the VM. See [board instructions](../boards/README.md#direct-esp32-c3-wheel-demo).
+
 ## Phase 10 checks
 
 - `node tests/tensors.js` covers shape and type errors, gradients, integer limits and 256 generated signals compared with independent window loops.
-- `python tests/python_api.py` exercises the installed package against all 120 examples. The Python wrapper uses the same engine, so this checks packaging and transport.
-- `npm run test:wasm` compiles all 120 examples with Zig 0.14.1. It compares outputs and traces with the simulator, covers 512 signed edge cases and checks defaults, strict inputs, state, previews and failed ticks. Numeric comparisons allow a tolerance of 2e-6 times the larger of 1 and the reference magnitude.
+- `python tests/python_api.py` exercises the installed package against all 125 examples. The Python wrapper uses the same engine, so this checks packaging and transport.
+- `npm run test:wasm` compiles all 125 examples with Zig 0.14.1. It compares outputs and traces with the simulator, covers 512 signed edge cases and checks defaults, strict inputs, state, previews and failed ticks. Numeric comparisons allow a tolerance of 2e-6 times the larger of 1 and the reference magnitude.
 
 ## Phase 9 checks
 

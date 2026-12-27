@@ -44,6 +44,12 @@ const help = {
   'motion.duty': 'motion.duty(clearance, stop)',
   'motion.enabled': 'motion.enabled(valid, pwm)',
   'signal.clip': 'signal.clip(x, low, high)',
+  'robotics.left': 'robotics.left(speed, turn)',
+  'robotics.right': 'robotics.right(speed, turn)',
+  'robotics.gate': 'robotics.gate(command, valid)',
+  'robotics.deadband': 'robotics.deadband(x, band)',
+  'robotics.slew': 'robotics.slew(previous, goal, step)',
+  'robotics.proportional': 'robotics.proportional(goal, measured, gain, limit)',
   'signal.mean': 'signal.mean(a, b)',
 };
 function span(line, start, width) {
@@ -62,7 +68,7 @@ function folder(uri) {
 }
 function load(uri, id, options) {
   const root = folder(uri);
-  if (!root || !moduleID.test(id) || ['motion', 'signal'].includes(id)) return;
+  if (!root || !moduleID.test(id) || ['motion', 'signal', 'robotics'].includes(id)) return;
   const file = path.join(root, id + '.rai'),
     url = pathToFileURL(file).href;
   const overlay = options.text?.(url);

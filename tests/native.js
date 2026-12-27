@@ -41,6 +41,19 @@ function test(src, body) {
   );
 }
 try {
+  test(
+    read('shared'),
+    `
+   RaiState state=RAI_DEFAULT_STATE;
+   static RaiSlot buffer[RAI_SCRATCH_WORDS+1];
+   buffer[RAI_SCRATCH_WORDS].i=97;
+   out.p0_first=33;
+   if(rai_tick_into(&in,&out,&state,0,RAI_SCRATCH_WORDS)!=-2)return 1;
+   if(rai_tick_into(&in,&out,&state,buffer,RAI_SCRATCH_WORDS-1)!=-3)return 2;
+   if(out.p0_first!=33||RAI_CONSTANT_BYTES!=4)return 3;
+   if(rai_tick_into(&in,&out,&state,buffer,RAI_SCRATCH_WORDS))return 4;
+   if(out.p0_first!=13||out.p1_second!=-20||buffer[RAI_SCRATCH_WORDS].i!=97)return 5;`,
+  );
   const files = fs.readdirSync('examples').filter((x) => x.endsWith('.rai'));
   for (const file of files) {
     const src = read(file.slice(0, -4));

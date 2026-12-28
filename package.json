@@ -1,6 +1,6 @@
 {
   "name": "rai-embedded",
-  "version": "0.3.0-beta.1",
+  "version": "0.4.0-alpha.1",
   "description": "Rai programming language, simulator and C99 compiler for sensor streams and INT8 kernels",
   "main": "index.js",
   "types": "index.d.ts",
@@ -15,11 +15,13 @@
   "scripts": {
     "build": "node tools/build.js",
     "demo": "node rai.js demo",
-    "test": "node tests/core.js && node tests/extension.js",
+    "test": "node tests/core.js && node tests/extension.js && node tests/phase5.js",
     "test:c": "node tests/native.js",
     "test:package": "node tests/package.js",
     "verify": "npm run build && npm test && npm run test:c && npm run test:package",
-    "prepack": "node tools/build.js"
+    "prepack": "node tools/build.js",
+    "test:llvm": "node tests/llvm.js",
+    "test:boards": "python tests/boards.py"
   },
   "files": [
     "src",

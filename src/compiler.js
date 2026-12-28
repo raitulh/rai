@@ -1,4 +1,6 @@
 'use strict';
+const { link } = require('./modules');
+const { layout } = require('./layout');
 const { parse, fail } = require('./parser');
 const { ranges, promoted, fit, encode, decode, math } = require('./math');
 const arity = new Map(
@@ -38,7 +40,9 @@ function similar(x, y) {
   return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1);
 }
 function compile(src, options = {}) {
-  const ast = parse(src),
+  const { body: ast, imports, modules } = link(parse(src), options, arity),
+    records = new Map(),
+    enums = new Map(),
     inputs = [],
     states = [],
     outputs = [],
@@ -49,8 +53,10 @@ function compile(src, options = {}) {
     depth = 0,
     budget = 50000,
     periodUs = 0,
-    conditional = 0;
+    conditional = 0,
+    callSite;
   const scalar = (r, at) => {
+    if (r.fields) fail(at, 'Select a struct field with a dot.');
     if (r.shape) fail(at, 'Select a lane with at(vector, index) or use a reduction.');
     return r;
   };
@@ -68,7 +74,8 @@ function compile(src, options = {}) {
   }
   function emit(at, op, to, args = [], more = {}) {
     if (ops.length >= 8192) fail(at, 'More than 8,192 instructions.');
-    const row = { op, line: at.line, column: at.column, to, args, ...more };
+    const pos = at.module && callSite ? callSite : at;
+    const row = { op, line: pos.line, column: pos.column, to, args, ...more };
     ops.push(row);
     return row;
   }
@@ -112,6 +119,17 @@ function compile(src, options = {}) {
       const l = kind === 'num' ? n : n.x,
         v = kind === 'num' ? l.value : -l.value;
       return literal(at, l.real ? Math.fround(v) : v, l.real ? 'f32' : 'i32', l.dim);
+    }
+    if (kind === 'member') {
+      const choices = enums.get(id);
+      if (choices) {
+        const i = choices.indexOf(n.member);
+        if (i < 0) fail(at, 'Unknown variant ' + id + '.' + n.member + '.');
+        return literal(at, i);
+      }
+      const value = env.get(id)?.r.fields?.get(n.member);
+      if (!value) fail(at, 'Unknown field ' + id + '.' + n.member + '.');
+      return value;
     }
     if (kind === 'ref') {
       if (!env.has(id)) {
@@ -189,12 +207,29 @@ function compile(src, options = {}) {
       return r;
     }
     const fn = functions.get(id),
-      expected = fn?.params.length ?? arity.get(id);
+      expected = fn?.params.length ?? records.get(id)?.length ?? arity.get(id);
     if (expected === undefined) fail(at, 'Unknown function ' + id + '.');
     if (n.args.length !== expected) fail(at, id + ' expects ' + expected + ' argument(s).');
     const args = n.args.map(ev),
       [a, b] = args;
-    if (fn) return evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+    if (fn) {
+      const prior = callSite;
+      if (fn.at.module && !at.module) callSite = at;
+      const result = evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+      callSite = prior;
+      return result;
+    }
+    if (records.has(id)) {
+      const fields = new Map();
+      records.get(id).forEach((key, i) => {
+        const x = scalar(args[i], at);
+        // Snapshot mutable scalar values. A field has no independent heap allocation.
+        const copy = alloc(at, x.type, x.dim);
+        assign(at, copy, x, x.type);
+        fields.set(key, copy);
+      });
+      return { fields };
+    }
     if (['i32', 'q16', 'f32', 'raw'].includes(id)) {
       scalar(a, at);
       if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
@@ -232,8 +267,20 @@ function compile(src, options = {}) {
     for (const n of body) {
       const { at, id } = n,
         read = (x) => scalar(evaluate(x, env), x.at),
-        exists = () => env.has(id) || arity.has(id) || functions.has(id);
+        exists = () =>
+          env.has(id) ||
+          arity.has(id) ||
+          functions.has(id) ||
+          imports.has(id) ||
+          records.has(id) ||
+          enums.has(id);
       const kind = n.kind === 'assign' ? (env.has(id) ? 'set' : 'let') : n.kind;
+      if (kind === 'struct' || kind === 'enum') {
+        if (!top || periodUs) fail(at, 'Declare types at file scope.');
+        if (exists()) fail(at, id + ' is already defined.');
+        (kind === 'struct' ? records : enums).set(id, n.fields);
+        continue;
+      }
       if (kind === 'every') {
         if (!top || periodUs || body.at(-1) !== n)
           fail(at, 'Use one final every block at the top level.');
@@ -262,11 +309,19 @@ function compile(src, options = {}) {
           const stack = [n.x];
           while (stack.length) {
             const e = stack.pop();
+            if (
+              e.kind === 'member' &&
+              !n.params.includes(e.id) &&
+              !enums.get(e.id)?.includes(e.member)
+            )
+              fail(e.at, 'Choose a parameter field or a declared variant.');
             if (e.kind === 'ref' && !n.params.includes(e.id))
               fail(e.at, 'Use only declared function arguments.');
             if (
               e.kind === 'call' &&
-              (functions.get(e.id)?.params.length ?? arity.get(e.id)) !== e.args.length
+              (functions.get(e.id)?.params.length ??
+                records.get(e.id)?.length ??
+                arity.get(e.id)) !== e.args.length
             )
               fail(e.at, 'Unknown, recursive or invalid function call.');
             if (e.args) stack.push(...e.args);
@@ -311,6 +366,11 @@ function compile(src, options = {}) {
           emit(at, 'track', r, [v, carry], { n: n.n });
           outputs.push({ name: id, type: 'i32', dim: v.dim, r });
           env.set(id, { r, ro: true });
+          continue;
+        }
+        if (v.fields) {
+          if (n.type || kind !== 'let') fail(at, 'Store a struct in an untyped local.');
+          env.set(id, { r: v, ro: true });
           continue;
         }
         if (v.shape) {
@@ -359,6 +419,8 @@ function compile(src, options = {}) {
     }
   }
   block(ast, new Map(), true);
-  return { inputs, states, outputs, ops, regs, warnings, periodUs };
+  const p = { inputs, states, outputs, ops, regs, warnings, periodUs, modules };
+  p.layout = layout(p, options);
+  return p;
 }
 module.exports = { compile, arity };

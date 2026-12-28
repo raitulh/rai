@@ -8,6 +8,8 @@ const examples = {};
 const pinned = [
   'track',
   'track-bn',
+  'rover',
+  'rover-bn',
   'robot',
   'classifier',
   'neuron',
@@ -29,9 +31,19 @@ for (const k of new Set([...pinned, ...entries])) {
   rai.run(source);
   examples[k] = source;
 }
-const lib = ['src/parser', 'src/math', 'src/compiler', 'src/c99', 'src/sim', 'index']
+const lib = [
+  'src/parser',
+  'src/layout',
+  'src/modules',
+  'src/math',
+  'src/compiler',
+  'src/c99',
+  'src/sim',
+  'index',
+]
   .map((k) => {
     const code = read(k + '.js')
+      .replaceAll("require('../package.json')", "require('./package.json')")
       .replaceAll("require('./src/", "require('./")
       .replaceAll('require("./src/', 'require("./');
     return (

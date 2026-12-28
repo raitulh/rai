@@ -1,4 +1,4 @@
-const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.3.0-beta.1"};
+const Rai=(()=>{const mods=Object.create(null), cache=Object.create(null);cache["./package.json"]={"version":"0.4.0-alpha.1"};
 mods["./parser"] = (module,require)=>{
 'use strict';
 class RaiError extends Error {
@@ -7,9 +7,11 @@ class RaiError extends Error {
     this.name = 'RaiError';
     this.line = at.line;
     this.column = at.column;
+    if (at.module) this.module = at.module;
   }
   report(s) {
     return (
+      (this.module ? this.module + '.rai · ' : '') +
       'Line ' +
       this.line +
       ', column ' +
@@ -30,6 +32,9 @@ function fail(at, m) {
 const aliases = new Map(
   Object.entries({
     print: 'show',
+    ব্যবহার: 'use',
+    গঠন: 'struct',
+    তালিকা: 'enum',
     ইনপুট: 'input',
     আউটপুট: 'output',
     স্মৃতি: 'state',
@@ -72,7 +77,7 @@ function lex(src) {
   if (typeof src !== 'string') throw new TypeError('Source must be a string');
   if (src.length > 192000) fail({ line: 1, column: 1 }, 'Source exceeds 192,000 characters.');
   const pattern =
-    /#[^\r\n]*|\r\n?|\n|[^\S\r\n]+|[0-9০-৯]+(?:\.[0-9০-৯]+)?(?:[a-zA-Z]+)?|[\p{L}_][\p{L}\p{M}\p{N}_]*|=>|==|!=|>=|<=|[-+*/%(),{}[\]:=<>;]|./guy;
+    /#[^\r\n]*|\r\n?|\n|[^\S\r\n]+|[0-9০-৯]+(?:\.[0-9০-৯]+)?(?:[a-zA-Z]+)?|[\p{L}_][\p{L}\p{M}\p{N}_]*|=>|==|!=|>=|<=|[-+*/%(),{}[\].:=<>;]|./guy;
   let line = 1,
     base = 0;
   const out = [];
@@ -107,7 +112,7 @@ function lex(src) {
       k = raw.normalize('NFC');
       k = aliases.get(k) || k;
       t = keys.has(k) ? 'key' : 'name';
-    } else if (!'-+*/%(),{}[]:=<>;!'.includes(raw[0]) || raw === '!')
+    } else if (!'-+*/%(),{}[].:=<>;!'.includes(raw[0]) || raw === '!')
       fail(at, 'Unexpected character ' + JSON.stringify(raw) + '.');
     out.push({ ...at, t, k, raw });
   }
@@ -179,7 +184,12 @@ function parse(src) {
       return a;
     }
     if (eat('[')) return { kind: 'array', at, args: list(']', expr) };
-    const id = name();
+    let id = name();
+    if (eat('.')) {
+      const member = name();
+      if (key() !== '(') return { kind: 'member', id, member, at };
+      id += '.' + member;
+    }
     if (eat('(')) return { kind: 'call', id, at, args: list(')', expr) };
     return { kind: 'ref', id, at };
   }
@@ -205,6 +215,15 @@ function parse(src) {
   function stmt() {
     const at = here(),
       kind = key();
+    if (eat('use')) return { kind, at, id: name() };
+    if (eat('struct') || eat('enum')) {
+      const id = name();
+      expect('{');
+      const fields = list('}', name);
+      if (!fields.length || fields.length > 64 || new Set(fields).size !== fields.length)
+        fail(at, 'Choose 1 to 64 distinct member names.');
+      return { kind, at, id, fields };
+    }
     if (eat('track')) {
       const id = name();
       expect('=');
@@ -297,8 +316,8 @@ function format(s) {
           ['', '=', '(', '[', ',', '=>', 'show', 'trace', 'check', 'not', 'if'].includes(prev));
       const space =
         str &&
-        ![')', ']', ',', ':', ';'].includes(k) &&
-        !['(', '['].includes(prev) &&
+        ![')', ']', ',', ':', ';', '.'].includes(k) &&
+        !['(', '[', '.'].includes(prev) &&
         !unary &&
         !(k === '(' && line[index - 1]?.t === 'name');
       str += (space ? ' ' : '') + t.raw.trimEnd();
@@ -325,6 +344,176 @@ function format(s) {
   return out;
 }
 module.exports = { lex, parse, format, RaiError, fail, units };
+
+};
+mods["./layout"] = (module,require)=>{
+'use strict';
+const { fail } = require('./parser');
+// Non-overlapping live intervals can share slots in the native register array.
+// Whole tensors are kept contiguous. Endpoints at the same instruction overlap.
+function layout(p, options) {
+  const ranges = new Map(),
+    loops = [];
+  function touch(r, pc) {
+    if (!r) return;
+    let t = ranges.get(r.i);
+    if (!t) ranges.set(r.i, (t = { id: r.i, size: r.count || 1, first: pc }));
+    t.last = pc;
+  }
+  p.ops.forEach((o, i) => {
+    touch(o.to, i);
+    for (const arg of o.args) touch(arg, i);
+    if (o.op === 'jmp' && o.target < i) loops.push([o.target, i]);
+  });
+  for (const x of [...p.states, ...p.outputs]) touch(x.r, p.ops.length);
+  // Values originating outside a loop stay live across its back edge.
+  const until = [],
+    free = [],
+    slot = Object.create(null);
+  let end = 0;
+  function release(t) {
+    let i = 0;
+    const base = slot[t.id];
+    while (i < free.length && free[i].start < base) i++;
+    let stop = base + t.size;
+    if (free[i]?.start === stop) stop = free.splice(i, 1)[0].end;
+    if (i && free[i - 1].end === base) free[i - 1].end = stop;
+    else free.splice(i, 0, { start: base, end: stop });
+  }
+  let cursor = 0;
+  for (const t of ranges.values()) {
+    for (const [start, stop] of loops)
+      if (t.first < start && t.last >= start) t.last = Math.max(t.last, stop);
+    while (cursor < t.first) {
+      for (const done of until[cursor] || []) release(done);
+      cursor++;
+    }
+    const i = free.findIndex((b) => b.end - b.start >= t.size);
+    if (i < 0) {
+      slot[t.id] = end;
+      end += t.size;
+    } else {
+      const b = free[i];
+      slot[t.id] = b.start;
+      b.start += t.size;
+      if (b.start === b.end) free.splice(i, 1);
+    }
+    (until[t.last] ??= []).push(t);
+  }
+  const words = Math.max(1, end),
+    scratchBytes = words * 4;
+  if (options.maxScratchBytes !== undefined) {
+    const budget = options.maxScratchBytes;
+    if (!Number.isSafeInteger(budget) || budget < 0)
+      throw new TypeError('Use a non-negative whole number of scratch bytes.');
+    if (scratchBytes > budget)
+      fail(
+        { line: 1, column: 1 },
+        'Kernel needs ' + scratchBytes + ' scratch bytes. Budget is ' + budget + '.',
+      );
+  }
+  return { slot, words, scratchBytes, originalBytes: Math.max(1, p.regs) * 4 };
+}
+module.exports = { layout };
+
+};
+mods["./modules"] = (module,require)=>{
+'use strict';
+const { parse, fail, RaiError } = require('./parser');
+// These functions use the same parser and type checks as project code.
+const library = Object.freeze({
+  motion:
+    'fn duty(clearance, stop) => sat8(raw(clearance - stop) / 2)\nfn enabled(valid, pwm) => (valid == 1) * pwm\n',
+  signal:
+    'fn clip(x, low, high) => low + relu(x - low) - relu(x - high)\nfn mean(a, b) => (a + b) / 2\n',
+});
+function link(ast, opts, builtins) {
+  const order = [],
+    loaded = new Set(),
+    active = new Set(),
+    imports = new Set();
+  let chars = 0;
+  function load(at, id) {
+    if (active.has(id)) fail(at, 'Cyclic import: ' + [...active, id].join(' → '));
+    if (loaded.has(id)) return;
+    if (active.size >= 12 || loaded.size + active.size >= 32)
+      fail(at, 'Limit imports to 32 modules and 12 nested levels.');
+    if (id.length > 64) fail(at, 'Module names cannot exceed 64 characters.');
+    const source = Object.hasOwn(library, id)
+      ? library[id]
+      : opts.modules && Object.hasOwn(opts.modules, id)
+        ? opts.modules[id]
+        : opts.loadModule?.(id);
+    if (typeof source !== 'string')
+      fail(at, 'Module “' + id + '” not found. Add modules/' + id + '.rai.');
+    if ((chars += source.length) > 192000) fail(at, 'Imported source exceeds 192,000 characters.');
+    active.add(id);
+    try {
+      const nodes = parse(source);
+      // Token positions stay local to the module for accurate diagnostics.
+      walk(nodes, (n) => {
+        if (n.at) n.at.module = id;
+      });
+      visit(nodes, id);
+    } catch (e) {
+      if (e instanceof RaiError && !e.module) e.module = id;
+      throw e;
+    }
+    active.delete(id);
+    loaded.add(id);
+  }
+  function walk(nodes, callback) {
+    const stack = nodes.slice();
+    while (stack.length) {
+      const n = stack.pop();
+      callback(n);
+      for (const key of ['x', 'a', 'b']) if (n[key]) stack.push(n[key]);
+      for (const key of ['args', 'yes', 'no', 'body'])
+        if (n[key]) for (const x of n[key]) stack.push(x);
+    }
+  }
+  function visit(nodes, unit) {
+    const local = new Set(),
+      allowed = unit ? new Set() : imports;
+    let started = false;
+    for (const n of nodes) {
+      if (n.kind === 'use') {
+        if (started) fail(n.at, 'Place use declarations at the beginning of a file.');
+        if (allowed.has(n.id) || builtins.has(n.id))
+          fail(n.at, 'Duplicate or reserved module name ' + n.id + '.');
+        load(n.at, n.id);
+        allowed.add(n.id);
+        continue;
+      }
+      started = true;
+      if (unit && n.kind !== 'fn')
+        fail(n.at, 'A library may contain only use and fn declarations.');
+      walk([n], (e) => {
+        if (e.kind === 'use') fail(e.at, 'Use modules at the beginning of a file.');
+        if (e.kind !== 'call') return;
+        const dot = e.id.indexOf('.');
+        if (dot >= 0) {
+          const owner = e.id.slice(0, dot);
+          if (!allowed.has(owner))
+            fail(e.at, 'Add “use ' + owner + '” before calling ' + e.id + '.');
+        } else if (unit && !builtins.has(e.id)) {
+          if (!local.has(e.id))
+            fail(e.at, 'Declare ' + e.id + ' before calling it in ' + unit + '.');
+          e.id = unit + '.' + e.id;
+        }
+      });
+      if (unit) {
+        if (builtins.has(n.id) || allowed.has(n.id)) fail(n.at, 'Reserved name ' + n.id + '.');
+        local.add(n.id);
+        n.id = unit + '.' + n.id;
+      }
+      order.push(n);
+    }
+  }
+  visit(ast, null);
+  return { body: order, imports, modules: [...loaded] };
+}
+module.exports = { link, library };
 
 };
 mods["./math"] = (module,require)=>{
@@ -438,6 +627,8 @@ module.exports = { ranges, promoted, fit, encode, decode, math };
 };
 mods["./compiler"] = (module,require)=>{
 'use strict';
+const { link } = require('./modules');
+const { layout } = require('./layout');
 const { parse, fail } = require('./parser');
 const { ranges, promoted, fit, encode, decode, math } = require('./math');
 const arity = new Map(
@@ -477,7 +668,9 @@ function similar(x, y) {
   return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1);
 }
 function compile(src, options = {}) {
-  const ast = parse(src),
+  const { body: ast, imports, modules } = link(parse(src), options, arity),
+    records = new Map(),
+    enums = new Map(),
     inputs = [],
     states = [],
     outputs = [],
@@ -488,8 +681,10 @@ function compile(src, options = {}) {
     depth = 0,
     budget = 50000,
     periodUs = 0,
-    conditional = 0;
+    conditional = 0,
+    callSite;
   const scalar = (r, at) => {
+    if (r.fields) fail(at, 'Select a struct field with a dot.');
     if (r.shape) fail(at, 'Select a lane with at(vector, index) or use a reduction.');
     return r;
   };
@@ -507,7 +702,8 @@ function compile(src, options = {}) {
   }
   function emit(at, op, to, args = [], more = {}) {
     if (ops.length >= 8192) fail(at, 'More than 8,192 instructions.');
-    const row = { op, line: at.line, column: at.column, to, args, ...more };
+    const pos = at.module && callSite ? callSite : at;
+    const row = { op, line: pos.line, column: pos.column, to, args, ...more };
     ops.push(row);
     return row;
   }
@@ -551,6 +747,17 @@ function compile(src, options = {}) {
       const l = kind === 'num' ? n : n.x,
         v = kind === 'num' ? l.value : -l.value;
       return literal(at, l.real ? Math.fround(v) : v, l.real ? 'f32' : 'i32', l.dim);
+    }
+    if (kind === 'member') {
+      const choices = enums.get(id);
+      if (choices) {
+        const i = choices.indexOf(n.member);
+        if (i < 0) fail(at, 'Unknown variant ' + id + '.' + n.member + '.');
+        return literal(at, i);
+      }
+      const value = env.get(id)?.r.fields?.get(n.member);
+      if (!value) fail(at, 'Unknown field ' + id + '.' + n.member + '.');
+      return value;
     }
     if (kind === 'ref') {
       if (!env.has(id)) {
@@ -628,12 +835,29 @@ function compile(src, options = {}) {
       return r;
     }
     const fn = functions.get(id),
-      expected = fn?.params.length ?? arity.get(id);
+      expected = fn?.params.length ?? records.get(id)?.length ?? arity.get(id);
     if (expected === undefined) fail(at, 'Unknown function ' + id + '.');
     if (n.args.length !== expected) fail(at, id + ' expects ' + expected + ' argument(s).');
     const args = n.args.map(ev),
       [a, b] = args;
-    if (fn) return evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+    if (fn) {
+      const prior = callSite;
+      if (fn.at.module && !at.module) callSite = at;
+      const result = evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+      callSite = prior;
+      return result;
+    }
+    if (records.has(id)) {
+      const fields = new Map();
+      records.get(id).forEach((key, i) => {
+        const x = scalar(args[i], at);
+        // Snapshot mutable scalar values. A field has no independent heap allocation.
+        const copy = alloc(at, x.type, x.dim);
+        assign(at, copy, x, x.type);
+        fields.set(key, copy);
+      });
+      return { fields };
+    }
     if (['i32', 'q16', 'f32', 'raw'].includes(id)) {
       scalar(a, at);
       if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
@@ -671,8 +895,20 @@ function compile(src, options = {}) {
     for (const n of body) {
       const { at, id } = n,
         read = (x) => scalar(evaluate(x, env), x.at),
-        exists = () => env.has(id) || arity.has(id) || functions.has(id);
+        exists = () =>
+          env.has(id) ||
+          arity.has(id) ||
+          functions.has(id) ||
+          imports.has(id) ||
+          records.has(id) ||
+          enums.has(id);
       const kind = n.kind === 'assign' ? (env.has(id) ? 'set' : 'let') : n.kind;
+      if (kind === 'struct' || kind === 'enum') {
+        if (!top || periodUs) fail(at, 'Declare types at file scope.');
+        if (exists()) fail(at, id + ' is already defined.');
+        (kind === 'struct' ? records : enums).set(id, n.fields);
+        continue;
+      }
       if (kind === 'every') {
         if (!top || periodUs || body.at(-1) !== n)
           fail(at, 'Use one final every block at the top level.');
@@ -701,11 +937,19 @@ function compile(src, options = {}) {
           const stack = [n.x];
           while (stack.length) {
             const e = stack.pop();
+            if (
+              e.kind === 'member' &&
+              !n.params.includes(e.id) &&
+              !enums.get(e.id)?.includes(e.member)
+            )
+              fail(e.at, 'Choose a parameter field or a declared variant.');
             if (e.kind === 'ref' && !n.params.includes(e.id))
               fail(e.at, 'Use only declared function arguments.');
             if (
               e.kind === 'call' &&
-              (functions.get(e.id)?.params.length ?? arity.get(e.id)) !== e.args.length
+              (functions.get(e.id)?.params.length ??
+                records.get(e.id)?.length ??
+                arity.get(e.id)) !== e.args.length
             )
               fail(e.at, 'Unknown, recursive or invalid function call.');
             if (e.args) stack.push(...e.args);
@@ -750,6 +994,11 @@ function compile(src, options = {}) {
           emit(at, 'track', r, [v, carry], { n: n.n });
           outputs.push({ name: id, type: 'i32', dim: v.dim, r });
           env.set(id, { r, ro: true });
+          continue;
+        }
+        if (v.fields) {
+          if (n.type || kind !== 'let') fail(at, 'Store a struct in an untyped local.');
+          env.set(id, { r: v, ro: true });
           continue;
         }
         if (v.shape) {
@@ -798,7 +1047,9 @@ function compile(src, options = {}) {
     }
   }
   block(ast, new Map(), true);
-  return { inputs, states, outputs, ops, regs, warnings, periodUs };
+  const p = { inputs, states, outputs, ops, regs, warnings, periodUs, modules };
+  p.layout = layout(p, options);
+  return p;
 }
 module.exports = { compile, arity };
 
@@ -819,7 +1070,10 @@ const ctypes = {
 const lit = (n) => (n === -2147483648 ? 'INT32_MIN' : String(n));
 function generateC(p) {
   const code = [
-    '/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */',
+    '/* Rai ' +
+      require('./package.json').version +
+      '. Q16.16 fields use signed raw integer storage. */',
+    '#define RAI_SCRATCH_BYTES ' + p.layout.scratchBytes + 'UL',
     '#include <stdint.h>',
     '#include <float.h>',
     '#ifndef RAI_TRACE',
@@ -853,11 +1107,14 @@ function generateC(p) {
         ' }',
     );
   line('int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {');
-  put('union { int32_t i; float f; } r[' + Math.max(1, p.regs) + '];');
+  put('if (!in || !out || !state) return -2;');
+  put('union { int32_t i; float f; } r[' + p.layout.words + '];');
+  put('typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];');
+  put('(void)sizeof(RaiStorageCheck);');
   put('int64_t w=0; uint32_t fuel=1000000UL;');
   put('(void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;');
-  const ref = (x) => 'r[' + x.i + '].' + (x.type === 'f32' ? 'f' : 'i');
-  const lane = (x, i) => 'r[' + x.i + '+(' + i + ')].i';
+  const ref = (x) => 'r[' + p.layout.slot[x.i] + '].' + (x.type === 'f32' ? 'f' : 'i');
+  const lane = (x, i) => 'r[' + p.layout.slot[x.i] + '+(' + i + ')].i';
   const targets = new Set(p.ops.map((x) => x.target));
   const finite = (x) => '!(' + x + ' >= -FLT_MAX && ' + x + ' <= FLT_MAX)';
   p.ops.forEach((o, ix) => {
@@ -1076,6 +1333,7 @@ function generateC(p) {
 typedef struct { uint32_t last; uint8_t started; } RaiClock;
 /* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
 int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    if (!clock || !in || !out || !state || !missed) return -2;
     uint32_t elapsed = now - clock->last;
     *missed = 0;
     if (clock->started && elapsed < RAI_PERIOD_US) return -1;
@@ -1315,6 +1573,9 @@ function check(src, opts) {
   }
   return {
     warnings: p.warnings,
+    modules: p.modules,
+    scratchBytes: p.layout.scratchBytes,
+    originalBytes: p.layout.originalBytes,
     periodUs: p.periodUs,
     instructions: p.ops.length,
     registers: p.regs,

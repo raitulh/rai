@@ -29,3 +29,13 @@ Columns are sequence, distance in mm, valid flag, computed duty, missed periods 
 | 5 | 380 | 1 | 115 |
 
 Record board revision, framework, build flags, errors and missed intervals. Save at least ten complete cycles to a text file and run `node tools/verify-serial.js capture.csv`. This fixture does not measure deadline guarantees or demonstrate a physical robot.
+
+## Replaying a firmware loop
+
+For repeatable tests the preview used PlatformIO Espressif 32 9.0.0 with Arduino 4.0.0 and ST STM32 20.1.0 with Arduino 3.1.0. With both firmware ELF files present, install the Python requirements in tests/requirements.txt and run the following from the project root.
+
+~~~sh
+python tests/boards.py
+~~~
+
+The replay uses the compiler's symbol names, the firmware ABI and synthetic time. Other SDK versions may require updates to the harness. No flash operation is performed.

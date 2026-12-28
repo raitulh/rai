@@ -1,4 +1,5 @@
-/* Rai 0.3.0-beta.1. Q16.16 fields use signed raw integer storage. */
+/* Rai 0.4.0-alpha.1. Q16.16 fields use signed raw integer storage. */
+#define RAI_SCRATCH_BYTES 24UL
 #include <stdint.h>
 #include <float.h>
 #ifndef RAI_TRACE
@@ -18,7 +19,10 @@ typedef struct {
 #define RAI_DEFAULT_INPUTS { 420, 1 }
 #define RAI_DEFAULT_STATE { 0 }
 int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
-    union { int32_t i; float f; } r[20];
+    if (!in || !out || !state) return -2;
+    union { int32_t i; float f; } r[6];
+    typedef char RaiStorageCheck[sizeof(r)==RAI_SCRATCH_BYTES ? 1 : -1];
+    (void)sizeof(RaiStorageCheck);
     int64_t w=0; uint32_t fuel=1000000UL;
     (void)w; (void)fuel; (void)r; (void)in; (void)out; (void)state;
     /* read at line 1 */
@@ -41,104 +45,104 @@ int32_t rai_tick(const RaiInputs *in, RaiOutputs *out, RaiState *state) {
     /* lit at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    r[4].i = 1;
+    r[2].i = 1;
     /* == at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    r[5].i = r[1].i == r[4].i;
+    r[4].i = r[1].i == r[2].i;
     /* bool at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    r[6].i = !!r[5].i;
+    r[2].i = !!r[4].i;
     /* jz at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    if (!r[6].i) goto L11;
+    if (!r[2].i) goto L11;
     /* lit at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    r[7].i = 150;
+    r[4].i = 150;
     /* > at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    r[8].i = r[0].i > r[7].i;
+    r[5].i = r[0].i > r[4].i;
     /* bool at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    r[6].i = !!r[8].i;
+    r[2].i = !!r[5].i;
 L11:
     /* jz at line 5 */
     if (fuel < 1U) return 5;
     fuel -= 1U;
-    if (!r[6].i) goto L19;
+    if (!r[2].i) goto L19;
     /* lit at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    r[9].i = 150;
+    r[2].i = 150;
     /* - at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    w = (int64_t)r[0].i - r[9].i;
+    w = (int64_t)r[0].i - r[2].i;
     if (w < INT32_MIN || w > INT32_MAX) return 6;
-    r[10].i = (int32_t)w;
+    r[4].i = (int32_t)w;
     /* raw at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    r[11].i = r[10].i;
+    r[0].i = r[4].i;
     /* lit at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    r[12].i = 2;
+    r[2].i = 2;
     /* / at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    if (r[12].i == 0) return 6;
-    w = (int64_t)r[11].i / r[12].i;
+    if (r[2].i == 0) return 6;
+    w = (int64_t)r[0].i / r[2].i;
     if (w < INT32_MIN || w > INT32_MAX) return 6;
-    r[13].i = (int32_t)w;
+    r[4].i = (int32_t)w;
     /* sat8 at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    r[14].i = r[13].i < 0 ? 0 : (r[13].i > 255 ? 255 : r[13].i);
+    r[0].i = r[4].i < 0 ? 0 : (r[4].i > 255 ? 255 : r[4].i);
     /* store at line 6 */
     if (fuel < 1U) return 6;
     fuel -= 1U;
-    if (r[14].i < (0) || r[14].i > 255) return 6;
-    r[3].i = r[14].i;
+    if (r[0].i < (0) || r[0].i > 255) return 6;
+    r[3].i = r[0].i;
 L19:
     /* lit at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    r[15].i = 1;
+    r[0].i = 1;
     /* == at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    r[16].i = r[1].i == r[15].i;
+    r[2].i = r[1].i == r[0].i;
     /* bool at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    r[17].i = !!r[16].i;
+    r[0].i = !!r[2].i;
     /* jnz at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    if (r[17].i) goto L26;
+    if (r[0].i) goto L26;
     /* lit at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    r[18].i = 0;
+    r[1].i = 0;
     /* == at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    r[19].i = r[3].i == r[18].i;
+    r[2].i = r[3].i == r[1].i;
     /* bool at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    r[17].i = !!r[19].i;
+    r[0].i = !!r[2].i;
 L26:
     /* check at line 8 */
     if (fuel < 1U) return 8;
     fuel -= 1U;
-    if (!r[17].i) return 8;
+    if (!r[0].i) return 8;
     out->p0_pwm = (uint8_t)r[3].i;
     return 0;
 }
@@ -147,6 +151,7 @@ int32_t rai_step(const RaiInputs *in, RaiOutputs *out) { RaiState s = RAI_DEFAUL
 typedef struct { uint32_t last; uint8_t started; } RaiClock;
 /* 0 committed, -1 not due, positive source line on failure. Poll at least once per counter wrap. */
 int32_t rai_poll(uint32_t now, RaiClock *clock, const RaiInputs *in, RaiOutputs *out, RaiState *state, uint32_t *missed) {
+    if (!clock || !in || !out || !state || !missed) return -2;
     uint32_t elapsed = now - clock->last;
     *missed = 0;
     if (clock->started && elapsed < RAI_PERIOD_US) return -1;

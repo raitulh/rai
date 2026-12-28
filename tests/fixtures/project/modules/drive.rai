@@ -1,0 +1,3 @@
+use motion
+fn gap(value) => value - 5cm
+fn command(value) => motion.duty(gap(value), 10cm)

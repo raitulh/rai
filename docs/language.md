@@ -1,4 +1,6 @@
-# Rai 0.3 · Language reference
+# Rai 0.4 alpha · Language reference
+
+[Modules, structs, enums, scratch budgets and LLVM](phase-5.md)
 
 A source file describes one tick. The host supplies readings and a state object. The tick runs statements in order. Successful ticks commit new state and outputs together. A failure reports a one-based line and leaves the prior values intact. A tick does not sleep.
 
@@ -78,6 +80,7 @@ Use rectangular row-major integer vectors and matrices. Local tensors are immuta
 
 | English | বাংলা |
 | --- | --- |
+| use, struct, enum | ব্যবহার, গঠন, তালিকা |
 | input, output, state, every | ইনপুট, আউটপুট, স্মৃতি, প্রতি |
 | track, over, let, set | মসৃণ, ধাপে, ধরি, বদলাও |
 | print / show, trace, check | দেখাও, ধাপ, যাচাই |

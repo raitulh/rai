@@ -20,6 +20,8 @@ jobs:
       - run: npm run test:package
       - if: matrix.node == 24
         run: npm run test:c
+      - if: matrix.node == 24
+        run: npm run test:llvm
   cross:
     runs-on: ubuntu-latest
     steps:

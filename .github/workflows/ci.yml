@@ -20,6 +20,8 @@ jobs:
       - run: npm run test:package
       - if: matrix.node == 24
         run: npm run test:c
+      - if: matrix.node == 24
+        run: npm run test:llvm
   cross:
     runs-on: ubuntu-latest
     steps:
@@ -32,3 +34,15 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r tests/requirements.txt
       - run: python tests/cross.py
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tests/requirements-ai.txt
+      - run: npm run test:onnx

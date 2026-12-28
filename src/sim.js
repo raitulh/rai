@@ -2,7 +2,21 @@
 const { fail } = require('./parser');
 const { math, fit, encode, decode } = require('./math');
 const at = { line: 1, column: 1 };
-function simulate(p, overrides = {}, previous = {}, options = {}) {
+const f = Math.fround;
+function nearest(x) {
+  const mag = Math.abs(x),
+    base = Math.trunc(mag),
+    frac = mag - base;
+  return Math.sign(x) * (base + Number(frac > 0.5 || (frac === 0.5 && base & 1)));
+}
+function half(x, o) {
+  if (Math.abs(x) >= 65520) fail(o, 'Value exceeds binary16 range.');
+  let quantum = 2 ** -24;
+  while (Math.abs(x) >= 2048 * quantum) quantum *= 2;
+  return nearest(x / quantum) * quantum;
+}
+
+function simulate(p, overrides = {}, previous = {}, options = {}, visit) {
   if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides))
     fail(at, 'Expected an input record.');
   const values = new Map(),
@@ -60,12 +74,46 @@ function simulate(p, overrides = {}, previous = {}, options = {}) {
       case 'pack':
         args.forEach((x, i) => (r[dst + i] = r[x.i]));
         break;
+      case 'half':
+      case 'quantize':
+      case 'dequantize': {
+        if (op !== 'half' && !(b > 0)) fail(o, 'Scale must be positive.');
+        for (let j = 0; j < (A.count || 1); j++) {
+          const x = r[A.i + j];
+          if (op === 'half') r[dst + j] = half(x, o);
+          if (op === 'quantize') r[dst + j] = nearest(Math.min(127, Math.max(-128, f(x / b))));
+          if (op === 'dequantize') r[dst + j] = fit(f(fit(x, 'i8', o) * b), 'f32', o);
+        }
+        break;
+      }
+      case 'softmax': {
+        let top = a,
+          total = 0;
+        for (let j = 1; j < A.count; j++) top = Math.max(top, r[A.i + j]);
+        for (let j = 0; j < A.count; j++) {
+          const delta = r[A.i + j] - top;
+          r[dst + j] = delta < -104 ? 0 : f(Math.exp(f(delta)));
+          total = f(total + r[dst + j]);
+        }
+        for (let j = 0; j < A.count; j++) r[dst + j] = f(r[dst + j] / total);
+        break;
+      }
+      case 'bias':
+        for (let j = 0; j < A.count; j++) {
+          const value = r[A.i + j] + r[B.i + j];
+          r[dst + j] = fit(A.type === 'f32' ? f(value) : value, A.type, o);
+        }
+        break;
       case 'matmul':
         for (let i = 0; i < o.m; i++)
           for (let j = 0; j < o.cols; j++) {
             let sum = 0;
-            for (let k = 0; k < o.k; k++)
-              sum += fit(r[A.i + i * o.k + k], 'i8', o) * fit(r[B.i + k * o.cols + j], 'i8', o);
+            for (let k = 0; k < o.k; k++) {
+              const x = r[A.i + i * o.k + k],
+                y = r[B.i + k * o.cols + j];
+              if (A.type === 'f32') sum = fit(f(sum + f(x * y)), 'f32', o);
+              else sum += fit(x, 'i8', o) * fit(y, 'i8', o);
+            }
             r[dst + i * o.cols + j] = sum;
           }
         break;
@@ -75,7 +123,8 @@ function simulate(p, overrides = {}, previous = {}, options = {}) {
         break;
       case 'sum':
         v = 0;
-        for (let i = 0; i < A.count; i++) v = fit(v + r[A.i + i], 'i32', o);
+        for (let i = 0; i < A.count; i++)
+          v = fit(A.type === 'f32' ? f(v + r[A.i + i]) : v + r[A.i + i], A.type, o);
         break;
       case 'argmax':
         v = 0;
@@ -110,6 +159,7 @@ function simulate(p, overrides = {}, previous = {}, options = {}) {
         v = math(op, a, b, c, to.type, A.type, o);
     }
     if (v !== undefined) r[dst] = v;
+    if (visit) visit(o, r);
     if (options.debug && events.length < 2048)
       events.push({
         line: o.line,

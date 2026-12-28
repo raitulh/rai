@@ -1,0 +1,3 @@
+use drive
+input distance = 42cm
+output speed: u8 = drive.command(distance)

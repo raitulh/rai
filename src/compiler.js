@@ -1,4 +1,6 @@
 'use strict';
+const { link } = require('./modules');
+const { layout } = require('./layout');
 const { parse, fail } = require('./parser');
 const { ranges, promoted, fit, encode, decode, math } = require('./math');
 const arity = new Map(
@@ -15,6 +17,12 @@ const arity = new Map(
     bxor: 2,
     shl: 2,
     shr: 2,
+    dense: 3,
+    add_bias: 2,
+    softmax: 1,
+    half: 1,
+    quantize: 2,
+    dequantize: 2,
     dot8: 2,
     matmul: 2,
     relu: 1,
@@ -38,7 +46,9 @@ function similar(x, y) {
   return x.length > y.length ? x.slice(i + 1) === y.slice(i) : x.slice(i) === y.slice(i + 1);
 }
 function compile(src, options = {}) {
-  const ast = parse(src),
+  const { body: ast, imports, modules } = link(parse(src), options, arity),
+    records = new Map(),
+    enums = new Map(),
     inputs = [],
     states = [],
     outputs = [],
@@ -49,8 +59,10 @@ function compile(src, options = {}) {
     depth = 0,
     budget = 50000,
     periodUs = 0,
-    conditional = 0;
+    conditional = 0,
+    callSite;
   const scalar = (r, at) => {
+    if (r.fields) fail(at, 'Select a struct field with a dot.');
     if (r.shape) fail(at, 'Select a lane with at(vector, index) or use a reduction.');
     return r;
   };
@@ -68,7 +80,8 @@ function compile(src, options = {}) {
   }
   function emit(at, op, to, args = [], more = {}) {
     if (ops.length >= 8192) fail(at, 'More than 8,192 instructions.');
-    const row = { op, line: at.line, column: at.column, to, args, ...more };
+    const pos = at.module && callSite ? callSite : at;
+    const row = { op, line: pos.line, column: pos.column, to, args, ...more };
     ops.push(row);
     return row;
   }
@@ -112,6 +125,17 @@ function compile(src, options = {}) {
       const l = kind === 'num' ? n : n.x,
         v = kind === 'num' ? l.value : -l.value;
       return literal(at, l.real ? Math.fround(v) : v, l.real ? 'f32' : 'i32', l.dim);
+    }
+    if (kind === 'member') {
+      const choices = enums.get(id);
+      if (choices) {
+        const i = choices.indexOf(n.member);
+        if (i < 0) fail(at, 'Unknown variant ' + id + '.' + n.member + '.');
+        return literal(at, i);
+      }
+      const value = env.get(id)?.r.fields?.get(n.member);
+      if (!value) fail(at, 'Unknown field ' + id + '.' + n.member + '.');
+      return value;
     }
     if (kind === 'ref') {
       if (!env.has(id)) {
@@ -168,39 +192,96 @@ function compile(src, options = {}) {
         fail(at, 'Use a rectangular tensor with 1 to 4096 lanes.');
       const shape = matrix ? [rows.length, cols] : [cols],
         flat = rows.flatMap((row) => row.args);
-      const r = alloc(at, 'i32', '', shape);
-      if (
-        flat.every(
-          (x) =>
-            (x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num')) &&
-            !(x.kind === 'num' ? x : x.x).dim &&
-            !(x.kind === 'num' ? x : x.x).real,
-        )
-      ) {
-        const values = flat.map((x) => fit(x.kind === 'num' ? x.value : -x.x.value, 'i32', x.at));
-        emit(at, 'data', r, [], { values });
-      } else
-        emit(
-          at,
-          'pack',
-          r,
-          flat.map((x) => integer(ev(x), x.at)),
-        );
+      const constant = flat.every(
+        (x) => x.kind === 'num' || (x.kind === 'unary' && x.op === '-' && x.x.kind === 'num'),
+      );
+      if (constant) {
+        const values = flat.map((x) => {
+          const val = x.kind === 'num' ? x : x.x;
+          if (val.dim) fail(val.at, 'Tensor lanes must be dimensionless.');
+          return { value: x.kind === 'num' ? val.value : -val.value, real: !!val.real };
+        });
+        if (values.some((x) => x.real !== values[0].real))
+          fail(at, 'Use one numeric type in a tensor. Write 1.0 for an f32 lane.');
+        const type = values[0].real ? 'f32' : 'i32';
+        const r = alloc(at, type, '', shape);
+        emit(at, 'data', r, [], { values: values.map((x) => encode(x.value, type, at)) });
+        return r;
+      }
+      const parts = flat.map(read);
+      if (parts.some((x) => x.dim || x.type !== parts[0].type || !['i32', 'f32'].includes(x.type)))
+        fail(at, 'Tensor lanes must all be unitless i32 or all f32.');
+      const r = alloc(at, parts[0].type, '', shape);
+      emit(at, 'pack', r, parts);
       return r;
     }
     const fn = functions.get(id),
-      expected = fn?.params.length ?? arity.get(id);
+      expected = fn?.params.length ?? records.get(id)?.length ?? arity.get(id);
     if (expected === undefined) fail(at, 'Unknown function ' + id + '.');
     if (n.args.length !== expected) fail(at, id + ' expects ' + expected + ' argument(s).');
     const args = n.args.map(ev),
       [a, b] = args;
-    if (fn) return evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+    if (fn) {
+      const prior = callSite;
+      if (fn.at.module && !at.module) callSite = at;
+      const result = evaluate(fn.x, new Map(fn.params.map((param, i) => [param, { r: args[i] }])));
+      callSite = prior;
+      return result;
+    }
+    if (records.has(id)) {
+      const fields = new Map();
+      records.get(id).forEach((key, i) => {
+        const x = scalar(args[i], at);
+        // Snapshot mutable scalar values. A field has no independent heap allocation.
+        const copy = alloc(at, x.type, x.dim);
+        assign(at, copy, x, x.type);
+        fields.set(key, copy);
+      });
+      return { fields };
+    }
     if (['i32', 'q16', 'f32', 'raw'].includes(id)) {
       scalar(a, at);
       if (id !== 'raw' && a.dim) fail(at, 'Use raw() to get the base-unit number first.');
       return compute(at, id === 'raw' ? 'raw' : 'cast', args, id === 'raw' ? a.type : id);
     }
-    if (['matmul', 'dot8'].includes(id)) {
+    if (['half', 'quantize', 'dequantize'].includes(id)) {
+      if (a.fields || a.dim || a.type !== (id === 'dequantize' ? 'i32' : 'f32'))
+        fail(
+          at,
+          id + ' expects unitless ' + (id === 'dequantize' ? 'integer' : 'f32') + ' values.',
+        );
+      if (b) {
+        scalar(b, at);
+        if (b.type !== 'f32' || b.dim || b.value <= 0) fail(at, 'Use a positive f32 scale.');
+      }
+      const r = alloc(at, id === 'quantize' ? 'i32' : 'f32', '', a.shape);
+      emit(at, id, r, args, { cost: (a.count || 1) * (id === 'half' ? 32 : 2) });
+      return r;
+    }
+    if (id === 'softmax') {
+      if (a.shape?.length !== 1 || a.type !== 'f32') fail(at, 'softmax expects an f32 vector.');
+      const r = alloc(at, 'f32', '', a.shape);
+      emit(at, id, r, args, { cost: a.count * 4 });
+      return r;
+    }
+    function bias(x, v) {
+      if (
+        x.shape?.length !== 1 ||
+        v.shape?.length !== 1 ||
+        v.type !== x.type ||
+        v.count !== x.count
+      )
+        fail(at, 'Bias must match the output vector width and type.');
+      const r = alloc(at, x.type, '', x.shape);
+      emit(at, 'bias', r, [x, v]);
+      return r;
+    }
+    if (id === 'add_bias') return bias(a, b);
+    if (['matmul', 'dot8', 'dense'].includes(id)) {
+      if (id === 'dense' && (a.shape?.length !== 1 || b.shape?.length !== 2))
+        fail(at, 'dense expects a vector, an input-by-output matrix and a bias vector.');
+      if (a.type !== b.type || (id === 'dot8' && a.type !== 'i32'))
+        fail(at, 'Use matching tensor types. dot8 accepts integer vectors only.');
       if (!a.shape || !b.shape || a.shape.at(-1) !== b.shape[0])
         fail(at, 'Tensor shapes must align.');
       const m = a.shape.length === 1 ? 1 : a.shape[0],
@@ -209,10 +290,11 @@ function compile(src, options = {}) {
       if (id === 'dot8' && (a.shape.length !== 1 || b.shape.length !== 1))
         fail(at, 'dot8 needs two vectors.');
       const outShape = a.shape.slice(0, -1).concat(b.shape.slice(1));
-      const r = alloc(at, 'i32', '', outShape.length ? outShape : null);
+      const r = alloc(at, a.type, '', outShape.length ? outShape : null);
       emit(at, 'matmul', r, args, { m, k, cols, cost: m * k * cols });
-      return r;
+      return id === 'dense' ? bias(r, args[2]) : r;
     }
+    if (id === 'relu' && !a.shape && a.type === 'f32') return compute(at, 'relu', args, 'f32');
     if (['at', 'len', 'sum', 'argmax'].includes(id) || (id === 'relu' && a.shape)) {
       if (!a.shape) fail(at, 'Expected a vector or matrix.');
       if (id === 'len') return literal(at, a.count);
@@ -221,7 +303,7 @@ function compile(src, options = {}) {
         if (b.value !== undefined && (b.value < 0 || b.value >= a.count))
           fail(at, 'Lane index outside tensor.');
       }
-      const r = alloc(at, 'i32', '', id === 'relu' ? a.shape : null);
+      const r = alloc(at, id === 'argmax' ? 'i32' : a.type, '', id === 'relu' ? a.shape : null);
       emit(at, id, r, args, { cost: id === 'at' ? 1 : a.count });
       return r;
     }
@@ -232,8 +314,23 @@ function compile(src, options = {}) {
     for (const n of body) {
       const { at, id } = n,
         read = (x) => scalar(evaluate(x, env), x.at),
-        exists = () => env.has(id) || arity.has(id) || functions.has(id);
+        exists = () =>
+          env.has(id) ||
+          (arity.has(id) &&
+            (n.kind === 'fn' ||
+              n.kind === 'struct' ||
+              !['half', 'dense', 'softmax', 'quantize', 'dequantize', 'add_bias'].includes(id))) ||
+          functions.has(id) ||
+          imports.has(id) ||
+          records.has(id) ||
+          enums.has(id);
       const kind = n.kind === 'assign' ? (env.has(id) ? 'set' : 'let') : n.kind;
+      if (kind === 'struct' || kind === 'enum') {
+        if (!top || periodUs) fail(at, 'Declare types at file scope.');
+        if (exists()) fail(at, id + ' is already defined.');
+        (kind === 'struct' ? records : enums).set(id, n.fields);
+        continue;
+      }
       if (kind === 'every') {
         if (!top || periodUs || body.at(-1) !== n)
           fail(at, 'Use one final every block at the top level.');
@@ -262,11 +359,19 @@ function compile(src, options = {}) {
           const stack = [n.x];
           while (stack.length) {
             const e = stack.pop();
+            if (
+              e.kind === 'member' &&
+              !n.params.includes(e.id) &&
+              !enums.get(e.id)?.includes(e.member)
+            )
+              fail(e.at, 'Choose a parameter field or a declared variant.');
             if (e.kind === 'ref' && !n.params.includes(e.id))
               fail(e.at, 'Use only declared function arguments.');
             if (
               e.kind === 'call' &&
-              (functions.get(e.id)?.params.length ?? arity.get(e.id)) !== e.args.length
+              (functions.get(e.id)?.params.length ??
+                records.get(e.id)?.length ??
+                arity.get(e.id)) !== e.args.length
             )
               fail(e.at, 'Unknown, recursive or invalid function call.');
             if (e.args) stack.push(...e.args);
@@ -311,6 +416,11 @@ function compile(src, options = {}) {
           emit(at, 'track', r, [v, carry], { n: n.n });
           outputs.push({ name: id, type: 'i32', dim: v.dim, r });
           env.set(id, { r, ro: true });
+          continue;
+        }
+        if (v.fields) {
+          if (n.type || kind !== 'let') fail(at, 'Store a struct in an untyped local.');
+          env.set(id, { r: v, ro: true });
           continue;
         }
         if (v.shape) {
@@ -359,6 +469,8 @@ function compile(src, options = {}) {
     }
   }
   block(ast, new Map(), true);
-  return { inputs, states, outputs, ops, regs, warnings, periodUs };
+  const p = { inputs, states, outputs, ops, regs, warnings, periodUs, modules };
+  p.layout = layout(p, options);
+  return p;
 }
 module.exports = { compile, arity };

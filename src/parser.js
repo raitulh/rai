@@ -5,9 +5,11 @@ class RaiError extends Error {
     this.name = 'RaiError';
     this.line = at.line;
     this.column = at.column;
+    if (at.module) this.module = at.module;
   }
   report(s) {
     return (
+      (this.module ? this.module + '.rai · ' : '') +
       'Line ' +
       this.line +
       ', column ' +
@@ -28,6 +30,9 @@ function fail(at, m) {
 const aliases = new Map(
   Object.entries({
     print: 'show',
+    ব্যবহার: 'use',
+    গঠন: 'struct',
+    তালিকা: 'enum',
     ইনপুট: 'input',
     আউটপুট: 'output',
     স্মৃতি: 'state',
@@ -70,7 +75,7 @@ function lex(src) {
   if (typeof src !== 'string') throw new TypeError('Source must be a string');
   if (src.length > 192000) fail({ line: 1, column: 1 }, 'Source exceeds 192,000 characters.');
   const pattern =
-    /#[^\r\n]*|\r\n?|\n|[^\S\r\n]+|[0-9০-৯]+(?:\.[0-9০-৯]+)?(?:[a-zA-Z]+)?|[\p{L}_][\p{L}\p{M}\p{N}_]*|=>|==|!=|>=|<=|[-+*/%(),{}[\]:=<>;]|./guy;
+    /#[^\r\n]*|\r\n?|\n|[^\S\r\n]+|[0-9০-৯]+(?:\.[0-9০-৯]+)?(?:[a-zA-Z]+)?|[\p{L}_][\p{L}\p{M}\p{N}_]*|=>|==|!=|>=|<=|[-+*/%(),{}[\].:=<>;]|./guy;
   let line = 1,
     base = 0;
   const out = [];
@@ -105,7 +110,7 @@ function lex(src) {
       k = raw.normalize('NFC');
       k = aliases.get(k) || k;
       t = keys.has(k) ? 'key' : 'name';
-    } else if (!'-+*/%(),{}[]:=<>;!'.includes(raw[0]) || raw === '!')
+    } else if (!'-+*/%(),{}[].:=<>;!'.includes(raw[0]) || raw === '!')
       fail(at, 'Unexpected character ' + JSON.stringify(raw) + '.');
     out.push({ ...at, t, k, raw });
   }
@@ -177,7 +182,12 @@ function parse(src) {
       return a;
     }
     if (eat('[')) return { kind: 'array', at, args: list(']', expr) };
-    const id = name();
+    let id = name();
+    if (eat('.')) {
+      const member = name();
+      if (key() !== '(') return { kind: 'member', id, member, at };
+      id += '.' + member;
+    }
     if (eat('(')) return { kind: 'call', id, at, args: list(')', expr) };
     return { kind: 'ref', id, at };
   }
@@ -203,6 +213,15 @@ function parse(src) {
   function stmt() {
     const at = here(),
       kind = key();
+    if (eat('use')) return { kind, at, id: name() };
+    if (eat('struct') || eat('enum')) {
+      const id = name();
+      expect('{');
+      const fields = list('}', name);
+      if (!fields.length || fields.length > 64 || new Set(fields).size !== fields.length)
+        fail(at, 'Choose 1 to 64 distinct member names.');
+      return { kind, at, id, fields };
+    }
     if (eat('track')) {
       const id = name();
       expect('=');
@@ -295,8 +314,8 @@ function format(s) {
           ['', '=', '(', '[', ',', '=>', 'show', 'trace', 'check', 'not', 'if'].includes(prev));
       const space =
         str &&
-        ![')', ']', ',', ':', ';'].includes(k) &&
-        !['(', '['].includes(prev) &&
+        ![')', ']', ',', ':', ';', '.'].includes(k) &&
+        !['(', '[', '.'].includes(prev) &&
         !unary &&
         !(k === '(' && line[index - 1]?.t === 'name');
       str += (space ? ' ' : '') + t.raw.trimEnd();

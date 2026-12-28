@@ -12,7 +12,9 @@ const flag = (k) => {
 };
 const json = flag('--json'),
   strict = flag('--strict'),
-  bn = flag('--bn');
+  bn = flag('--bn'),
+  llvm = flag('--llvm');
+let workspace;
 let src = '',
   phase = 'usage',
   frame;
@@ -44,6 +46,14 @@ const write = (f, data) =>
   f ? fs.writeFileSync(f, data, { flag: 'wx' }) : process.stdout.write(data);
 const sampleDir = path.join(__dirname, 'examples');
 function main() {
+  let maxScratchBytes;
+  const mem = args.indexOf('--scratch');
+  if (mem >= 0) {
+    const limit = args[mem + 1];
+    if (!/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))) usage('Use --scratch BYTES.');
+    maxScratchBytes = Number(limit);
+    args.splice(mem, 2);
+  }
   if (args[0]?.endsWith('.rai')) args.unshift('run');
   let [cmd, file, ...rest] = args;
   if (!cmd || ['--help', '-h'].includes(cmd))
@@ -61,7 +71,14 @@ rai check FILE [--strict] [--json]
 rai fmt FILE [NEW.rai]           Format to stdout or a new file
 rai ir FILE                      View instructions
 rai c FILE [NEW.c]               Emit C99
-rai build FILE -o NEW            Build an executable with CC
+rai grad FILE INPUT [key=value ...]    FP32 output derivatives
+rai wgsl FILE -o NEW.wgsl [INDEX]      Export a matrix kernel, starting at 0
+rai import MODEL.onnx -o NEW.rai   Convert a supported ONNX graph
+rai add helper.rai               Copy a local library into ./modules
+rai llvm FILE -o NEW.ll          Emit LLVM IR via C99 and Clang
+rai object FILE -o NEW.o [--llvm]  Build a linkable kernel
+rai build FILE -o NEW [--llvm]   Build an executable
+--scratch BYTES                  Limit C register array bytes
 rai doctor                       Check the environment
 Use - for stdin. Input overrides use base units.`,
     );
@@ -91,7 +108,61 @@ Use - for stdin. Input overrides use base units.`,
         .join('\n'),
     );
   if (cmd === 'demo') file = path.join(sampleDir, bn ? 'track-bn.rai' : 'track.rai');
-  if (!file || !['new', 'demo', 'run', 'check', 'fmt', 'ir', 'c', 'build'].includes(cmd))
+  if (cmd === 'import') {
+    if (!file || rest.length !== 2 || rest[0] !== '-o' || !rest[1].endsWith('.rai'))
+      usage('Use rai import MODEL.onnx -o NEW.rai.');
+    phase = 'import';
+    const py = process.env.RAI_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+    const r = require('node:child_process').spawnSync(
+      py,
+      [path.join(__dirname, 'tools', 'import_onnx.py'), file],
+      { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 },
+    );
+    if (r.error || r.status !== 0) {
+      if (r.error?.code === 'ENOENT' || r.stderr?.includes('ModuleNotFoundError'))
+        throw Error(
+          'Install Python with the optional tools/requirements-onnx.txt dependencies. Set RAI_PYTHON to select an interpreter.',
+        );
+      throw Error(r.error?.message || r.stderr?.trim().slice(0, 500) || 'ONNX import failed.');
+    }
+    src = r.stdout;
+    const info = rai.check(src, { strict: true, maxScratchBytes });
+    write(rest[1], src);
+    return console.log(
+      json
+        ? JSON.stringify({ ok: true, ...info })
+        : 'Imported ' +
+            info.inputs.length +
+            ' inputs and ' +
+            (info.outputs.length - 1) +
+            ' scores into ' +
+            rest[1],
+    );
+  }
+  if (cmd === 'add') {
+    if (!file || rest.length) usage('Use rai add FILE.rai in the project directory.');
+    workspace = require('./src/project').project('-', read);
+    phase = 'add';
+    const dest = workspace.add(file);
+    return console.log(json ? JSON.stringify({ ok: true, path: dest }) : 'Added ' + dest);
+  }
+  if (
+    !file ||
+    ![
+      'wgsl',
+      'grad',
+      'object',
+      'llvm',
+      'new',
+      'demo',
+      'run',
+      'check',
+      'fmt',
+      'ir',
+      'c',
+      'build',
+    ].includes(cmd)
+  )
     usage('Choose a command and source. Try rai --help.');
   if (cmd === 'new') {
     const id = rest[0] || 'track';
@@ -99,28 +170,50 @@ Use - for stdin. Input overrides use base units.`,
     fs.copyFileSync(path.join(sampleDir, id + '.rai'), file, fs.constants.COPYFILE_EXCL);
     return;
   }
+  if (llvm && !['build', 'object', 'llvm'].includes(cmd)) usage('Use --llvm with build or object.');
+  workspace = require('./src/project').project(file, read);
+  const options = { strict, maxScratchBytes, loadModule: workspace.loadModule };
   phase = 'io';
   src = read(file);
   phase = 'compile';
   if (cmd === 'fmt' || cmd === 'c') {
     if (rest.length > 1) usage('Use one output path.');
-    return write(rest[0], cmd === 'fmt' ? rai.format(src) : rai.emitC(src, { strict }));
+    return write(rest[0], cmd === 'fmt' ? rai.format(src) : rai.emitC(src, options));
   }
-  const info = rai.check(src, { strict });
+  const info = rai.check(src, options);
   if (!json)
     for (const warn of info.warnings) console.error('Line ' + warn.line + ' · ' + warn.message);
   if (cmd === 'check')
     return console.log(
       json
         ? JSON.stringify({ ok: true, ...info })
-        : 'OK · ' + info.instructions + ' instructions, ' + info.registers + ' registers',
+        : 'OK · ' +
+            info.instructions +
+            ' instructions, ' +
+            info.registers +
+            ' registers · ' +
+            info.scratchBytes +
+            ' scratch bytes (before reuse ' +
+            info.originalBytes +
+            ')',
     );
-  if (cmd === 'ir') return console.log(JSON.stringify(rai.compile(src), null, 2));
-  if (cmd === 'build') {
-    if (rest[0] !== '-o' || rest.length !== 2) usage('Use build FILE -o NEW.');
+  if (cmd === 'ir') return console.log(JSON.stringify(rai.compile(src, options), null, 2));
+  if (['build', 'llvm', 'object'].includes(cmd)) {
+    if (rest[0] !== '-o' || rest.length !== 2) usage('Use ' + cmd + ' FILE -o NEW.');
     phase = 'build';
-    return require('./src/native').build(rai.compile(src), rest[1]);
+    return require('./src/native').build(rai.compile(src, options), rest[1], { kind: cmd, llvm });
   }
+  if (cmd === 'wgsl') {
+    const k = rest[2] ?? '0';
+    if (rest[0] !== '-o' || !rest[1] || rest.length > 3 || !/^\d+$/.test(k))
+      usage('Use wgsl FILE -o NEW.wgsl [INDEX].');
+    const kernel = rai.kernels(src, options)[Number(k)];
+    if (!kernel) usage('Choose an existing matrix multiplication, starting at index 0.');
+    return write(rest[1], kernel.wgsl);
+  }
+  const wrt = cmd === 'grad' ? rest.shift() : null;
+  if (cmd === 'grad' && (!wrt || rest[0] === '--frames'))
+    usage('Choose a single FP32 input name and one frame.');
   let frames;
   const sequence = cmd === 'demo' || rest[0] === '--frames';
   if (cmd === 'demo') {
@@ -150,7 +243,17 @@ Use - for stdin. Input overrides use base units.`,
     frames = [f];
   }
   phase = 'run';
-  const m = rai.createMachine(src, { strict });
+  if (cmd === 'grad') {
+    const result = rai.gradient(src, wrt.normalize('NFC'), frames[0], options);
+    return console.log(
+      json
+        ? JSON.stringify(result)
+        : Object.entries(result)
+            .map(([name, v]) => 'd(' + name + ')/d(' + wrt + ') = ' + v)
+            .join('\n'),
+    );
+  }
+  const m = rai.createMachine(src, options);
   let total = 0,
     bytes = 0;
   const res = frames.map((values, i) => {
@@ -181,10 +284,20 @@ try {
         phase: e.usage ? 'usage' : phase,
         line: e.line,
         column: e.column,
+        module: e.module,
         frame,
         message: e.message,
       }),
     );
   else
-    console.error((frame ? 'Tick ' + frame + ' · ' : '') + (e.report ? e.report(src) : e.message));
+    console.error(
+      (frame ? 'Tick ' + frame + ' · ' : '') +
+        (e.report
+          ? e.report(
+              e.module
+                ? workspace?.sources[e.module] || require('./src/modules').library[e.module] || ''
+                : src,
+            )
+          : e.message),
+    );
 }

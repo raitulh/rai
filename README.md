@@ -9,6 +9,8 @@ track level = sample over 4
 
 [Try the playground](https://raitulh.github.io/rai/) · [Download source](https://github.com/raitulh/rai/archive/refs/heads/main.zip) · [বাংলায় শুরু করো](docs/bangla.md) · [Language guide](docs/language.md)
 
+[![Rai Signal lab running the two-line filter over 64 samples](docs/signal-lab.svg)](https://raitulh.github.io/rai/)
+
 ## Your first minute
 
 1. In **Signal lab**, press **Play**. The orange line is a noisy sensor. The green line is computed by your program over 64 synthetic samples.

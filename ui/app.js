@@ -75,6 +75,7 @@ function position() {
 function stop() {
   clearInterval(timer);
   timer = null;
+  $('play').setAttribute('aria-pressed', 'false');
   $('play').textContent = lang('Play', 'চালাও');
 }
 function status() {
@@ -354,6 +355,7 @@ $('play').onclick = () => {
   if (timer !== null) return stop();
   if ($('tick').value === '64') $('tick').value = 1;
   draw();
+  $('play').setAttribute('aria-pressed', 'true');
   $('play').textContent = lang('Pause', 'থামাও');
   timer = setInterval(() => {
     $('tick').value = $('tick').valueAsNumber + 1;
@@ -375,7 +377,7 @@ function edit() {
   $('inlabel').textContent = '';
   $('saveC').disabled = tabs[0].disabled = true;
   $('csource').textContent = 'Run your edits first.';
-  $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে Run চাপো।');
+  $('result').textContent = lang('Press Run to check your edits.', 'কোড পরীক্ষা করতে চালাও চাপো।');
   events = [];
   debug(0);
   runStatus = 'Edited';
@@ -413,7 +415,7 @@ function lesson() {
   const hints = {
     track: [
       'How much smoothing?',
-      'Choose Strong to change over 4 to over 8. The green line smooths out the noise and takes longer to catch up.',
+      'Choose Strong to change over 4 to over 8. The green line gets smoother and reacts more slowly to sudden changes.',
     ],
     'track-bn': [
       'ধাপে ৪ মানে কী?',
@@ -441,7 +443,7 @@ function lesson() {
     title(id),
     lang(
       'Edit one value, press Run and inspect the executed operations in Debugger.',
-      'একটি মান বদলে Run চাপো। Debugger থেকে প্রতিটি ধাপ দেখো।',
+      'একটি মান বদলে চালাও চাপো। Debugger থেকে প্রতিটি ধাপ দেখো।',
     ),
   ];
   $('lessonTitle').textContent = a;
@@ -455,7 +457,7 @@ function lesson() {
     : title(id);
   $('sub').textContent = id.startsWith('track')
     ? lang(
-        'Compare raw readings with your filter, then take the C99 code with you.',
+        'Run Rai in your browser, inspect each reading and export C99.',
         'গ্রাফে ফল দেখো, কোড বদলাও আর C99 ফাইল নাও।',
       )
     : lang(
@@ -573,22 +575,32 @@ function translate() {
   for (const [key, list] of Object.entries({
     lang: ['বাংলা', 'English'],
     guide: ['Guide', 'গাইড'],
+    runLabel: ['Run', 'চালাও'],
+    zip: ['Download ZIP', 'ZIP ডাউনলোড'],
+    csv: ['Save CSV', 'CSV সেভ'],
+    inputLabel: ['Input', 'ইনপুট'],
+    filteredLabel: ['Filtered', 'ফলাফল'],
+    strengthLabel: ['Smoothing', 'মসৃণতা'],
+    learn: ['Learn Rai · v0.10 alpha', 'Rai শেখো · v0.10 alpha'],
     open: ['Open', 'খোলো'],
     save: ['Save', 'রাখো'],
     fmt: ['Format', 'সাজাও'],
     restore: ['Restore', 'ফেরাও'],
     restart: ['Reset tick', 'শুরু'],
     scopeNote: [
-      'Orange shows 64 synthetic samples. Green shows your code running on those samples. The Output tab keeps a separate state.',
+      'Orange shows simulated input. Green shows the result. Output runs separately.',
       'কমলা রেখায় ৬৪টি কৃত্রিম ইনপুট। সবুজ রেখায় তোমার প্রোগ্রামের ফল। ফলাফল ট্যাবে আলাদা হিসাব চলে।',
     ],
     bottom: [
       'Runs locally in your browser · No hardware connected',
       'ব্রাউজারে চলছে · কোনো যন্ত্র সংযুক্ত নেই',
     ],
-  }))
-    $(key).textContent = list[+bn];
-  tabs[1].textContent = lang('Output', 'ফলাফল');
+  })) {
+    const target = $(key).querySelector('span') || $(key);
+    target.textContent = list[+bn];
+  }
+  $('lang').lang = lang('bn', 'en');
+  tabs[1].querySelector('span').textContent = lang('Output', 'ফলাফল');
   $('example').replaceChildren(...keys.map((k) => new Option(title(k), k)));
 }
 $('lang').onclick = () => {
